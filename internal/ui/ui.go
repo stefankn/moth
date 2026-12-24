@@ -352,7 +352,7 @@ func (m *Model) switchNote(delta int) {
 
 func (m *Model) moveCursor(delta int) {
 	m.cursor = max(0, min(m.cursor+delta, len(m.src)-1))
-	m.ensureVisible()
+	m.rewrap() // the cursor line is drawn raw, which can change the wrapping
 }
 
 func (m Model) bodyHeight() int { return max(0, m.height-1) } // last row is the status line

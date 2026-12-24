@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/stefankn/moth/internal/markdown"
 	"github.com/stefankn/moth/internal/todo"
 )
 
@@ -60,18 +61,25 @@ func (m *Model) rewrap() {
 		m.input.SetWidth(max(1, m.width-lipgloss.Width(prefix)-1))
 	}
 
+	parsed := markdown.Parse(m.src)
 	for i, line := range m.src {
 		if adding && m.inputAt == i {
 			addRow()
 		}
-		it, ok := todo.Parse(line)
-		if !ok {
+		ln := parsed[i]
+		raw := m.showsRaw(i) // the cursor line shows its markdown as written
+		if ln.Kind != markdown.Todo {
+			if !raw {
+				m.screen = append(m.screen, m.styledLines(i, ln)...)
+				continue
+			}
 			for part := range strings.SplitSeq(lipgloss.Wrap(expandTabs(line), m.width, ""), "\n") {
 				m.screen = append(m.screen, screenLine{src: i, text: part})
 			}
 			continue
 		}
 
+		it := ln.Item
 		box := boxOpen
 		if it.Done() {
 			box = boxDone
@@ -80,6 +88,10 @@ func (m *Model) rewrap() {
 		if m.mode == modeInput && m.inputKind == inputRename && m.inputAt == i {
 			m.screen = append(m.screen, screenLine{src: i, prefix: prefix, item: true, input: true})
 			m.input.SetWidth(max(1, m.width-lipgloss.Width(prefix)-1))
+			continue
+		}
+		if !raw {
+			m.screen = append(m.screen, m.todoLines(i, ln, prefix)...)
 			continue
 		}
 		pad := strings.Repeat(" ", lipgloss.Width(prefix))
@@ -100,6 +112,10 @@ func (m *Model) rewrap() {
 }
 
 func expandTabs(s string) string { return strings.ReplaceAll(s, "\t", strings.Repeat(" ", tabWidth)) }
+
+// showsRaw reports whether line i is drawn as its plain markdown source: the
+// highlighted cursor line is, so you see what e will open.
+func (m Model) showsRaw(i int) bool { return i == m.cursor && m.mode != modeInput }
 
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
@@ -139,11 +155,12 @@ func (m Model) renderLine(sl screenLine) string {
 		return sl.prefix + m.input.View()
 	}
 
-	base := lipgloss.NewStyle()
-	isCursor := sl.src == m.cursor && m.mode != modeInput
-	if isCursor {
-		base = cursorStyle
+	if !m.showsRaw(sl.src) {
+		return sl.prefix + sl.text // already styled by rewrap
 	}
+
+	// The cursor line: plain text on the highlight.
+	base := cursorStyle
 	prefixStyle, textStyle := base, base
 	if sl.done {
 		prefixStyle = base.Faint(true)
@@ -151,10 +168,8 @@ func (m Model) renderLine(sl screenLine) string {
 	}
 
 	out := prefixStyle.Render(sl.prefix) + textStyle.Render(sl.text)
-	if isCursor {
-		if pad := m.width - lipgloss.Width(sl.prefix+sl.text); pad > 0 {
-			out += base.Render(strings.Repeat(" ", pad))
-		}
+	if pad := m.width - lipgloss.Width(sl.prefix+sl.text); pad > 0 {
+		out += base.Render(strings.Repeat(" ", pad))
 	}
 	return out
 }

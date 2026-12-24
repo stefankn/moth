@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/stefankn/moth/internal/opener"
 	"github.com/stefankn/moth/internal/store"
@@ -227,7 +228,7 @@ func TestWrapping(t *testing.T) {
 	var rows []string
 	for _, sl := range m.screen {
 		src = append(src, sl.src)
-		rows = append(rows, sl.prefix+sl.text)
+		rows = append(rows, ansi.Strip(sl.prefix+sl.text))
 	}
 	wantSrc := []int{0, 1, 1, 1, 2, 2, 2, 3}
 	wantRows := []string{"short", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxx", "☑ done", "  item", "  here", "    last"}

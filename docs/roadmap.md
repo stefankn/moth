@@ -10,7 +10,6 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 - [Bubble Tea](https://github.com/charmbracelet/bubbletea) v2 (`charm.land/bubbletea/v2`): the app loop (Elm-style model/update/view)
 - [Lip Gloss](https://github.com/charmbracelet/lipgloss) v2 (`charm.land/lipgloss/v2`): styling
 - [Bubbles](https://github.com/charmbracelet/bubbles) v2 (`charm.land/bubbles/v2`): the single-line text input for adding and renaming todo items (the `:` command line is hand-written)
-- [Glamour](https://github.com/charmbracelet/glamour): renders markdown in the note viewer
 - [sahilm/fuzzy](https://github.com/sahilm/fuzzy): matching in the note picker
 - [fsnotify](https://github.com/fsnotify/fsnotify): watches the notes folder for changes
 
@@ -58,7 +57,12 @@ In the single-line input, `enter` saves and `esc` cancels. Adding with an empty 
 
 How a note is shown:
 - Todo items are shown as `☐ text` / `☑ text` (the file keeps `- [ ]` / `- [x]`). Finished items are crossed out and dimmed, and wrapped text lines up under the first line's text.
-- Other lines are shown as plain text for now; markdown rendering is planned for milestone 4.
+- Markdown is styled line by line (not with Glamour, whose whole-document output can't be mapped back to source lines, which the cursor needs):
+  - headings bold and coloured with dimmed `#`; `-`/`*`/`+` bullets as `•`; numbered items as written; quotes with a dim `│`; rules as a full-width line
+  - `**bold**`, `*italic*`, `~~strike~~` and `` `code` `` styled with their markers hidden; links as underlined text that supporting terminals can open (OSC 8)
+  - fenced code blocks shaded and shown exactly as written
+  - wrapped list items and quotes line up under their text
+- The **cursor line shows its raw markdown**, so you see exactly what `e` opens (todo items keep their checkbox).
 - The status line hints change depending on whether the cursor is on a todo line.
 
 ### Opening the editor: the `Opener` interface
@@ -127,7 +131,8 @@ internal/
   store/    # Note type, List/Load/Save/SaveIfUnchanged/Create/Delete, atomic writes (no UI code)
   todo/     # parse task lines; toggle/add/rename/move/delete/convert without touching the rest of the file
   opener/   # editor lookup, Opener interface, ExecOpener; later RexOpener and others
-  ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering), picker.go (note picker)
+  markdown/ # classifies note lines (headings, lists, quotes, code blocks …) and splits inline markup into spans (no styling)
+  ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering), markdown.go (styling), picker.go (note picker), changes.go (folder changes)
   watch/    # watches the notes folder and batches events into change signals (no UI code)
   config/   # notes folder (MOTH_DIR); later the config file and keymap overrides
 ```
@@ -159,7 +164,7 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 
 ### 4. Navigation and polish
 - [x] Fuzzy note picker
-- [ ] Markdown rendering with Glamour for plain notes
+- [x] Markdown styling per line (instead of Glamour), with the cursor line raw
 - [ ] Config file (notes folder, editor, opener, keymap)
 - [x] Watch the notes folder with fsnotify so outside edits show up live
 
@@ -173,6 +178,5 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 - **Rex CLI:** the exact commands for split and floating panes, whether a split can be placed relative to `REX_BLOCK`, whether moth can be told when a pane closes, and whether an existing editor pane can be focused instead of opening a second one. To check, the sandbox must allow `~/Library/Application Support/com.superlogical.rex` and `~/Library/Application Support/rex`.
 - Quick-capture mode (a one-line input that adds a todo without opening a note)?
 - Sidebar layout with a list of notes as an alternative to full screen plus the picker?
-- Markdown display: Glamour renders a whole document at once, so its output can't be mapped back to source lines, which the line cursor and todo keys need. Alternative: style each line ourselves (headings, bullets, bold/italic/code, links, code blocks).
 - Picker: also search note text, and create a new note from the query when nothing matches?
 - Antinote-style trigger keywords (e.g. a first line of `todo` turns the note into a list)?
