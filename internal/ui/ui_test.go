@@ -70,6 +70,7 @@ var specialKeys = map[string]tea.KeyPressMsg{
 	"esc":       {Code: tea.KeyEscape},
 	"backspace": {Code: tea.KeyBackspace},
 	"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
+	"space":     {Code: tea.KeySpace, Text: " "},
 }
 
 // press sends keys to m. Names in specialKeys are single keys; any other
@@ -145,32 +146,39 @@ func TestPendingKeyIsCleared(t *testing.T) {
 	}
 }
 
-func TestScroll(t *testing.T) {
+func TestCursorAndScroll(t *testing.T) {
 	m, _, _ := newModel(t, 40, 5, "B", "A\n1\n2\n3\n4\n5\n6\n7\n8\n9") // 4 body rows, 10 lines
+	check := func(step string, cursor, offset int) {
+		t.Helper()
+		if m.cursor != cursor || m.offset != offset {
+			t.Errorf("%s: cursor = %d, offset = %d; want %d, %d", step, m.cursor, m.offset, cursor, offset)
+		}
+	}
 
 	m, _ = press(t, m, "k")
-	if m.offset != 0 {
-		t.Errorf("k at top: offset = %d, want 0", m.offset)
-	}
-	m, _ = press(t, m, "jj")
-	if m.offset != 2 {
-		t.Errorf("jj: offset = %d, want 2", m.offset)
-	}
-	m, _ = press(t, m, "G")
-	if m.offset != 6 {
-		t.Errorf("G: offset = %d, want 6", m.offset)
-	}
+	check("k at top", 0, 0)
+	m, _ = press(t, m, "jjj")
+	check("jjj", 3, 0)
 	m, _ = press(t, m, "j")
-	if m.offset != 6 {
-		t.Errorf("j at bottom: offset = %d, want 6", m.offset)
-	}
+	check("j past the screen", 4, 1)
+	m, _ = press(t, m, "G")
+	check("G", 9, 6)
+	m, _ = press(t, m, "j")
+	check("j at bottom", 9, 6)
+	m, _ = press(t, m, "kkkkk")
+	check("kkkkk", 4, 4)
 	m, _ = press(t, m, "g")
-	if m.offset != 0 {
-		t.Errorf("g: offset = %d, want 0", m.offset)
-	}
+	check("g", 0, 0)
 	m, _ = press(t, m, "G]n")
-	if m.offset != 0 {
-		t.Errorf("after ]n: offset = %d, want 0", m.offset)
+	check("after ]n", 0, 0)
+}
+
+func TestCursorHighlighted(t *testing.T) {
+	m, _, _ := newModel(t, 20, 5, "one\ntwo")
+	m, _ = press(t, m, "j")
+	rows := strings.Split(m.render(), "\n")
+	if strings.Contains(rows[0], "\x1b[") || !strings.Contains(rows[1], "\x1b[") {
+		t.Errorf("cursor highlight on the wrong row: %q", rows[:2])
 	}
 }
 
@@ -207,31 +215,53 @@ func TestQuit(t *testing.T) {
 
 // --- editing -----------------------------------------------------------------
 
-func TestWrapRemembersSourceLines(t *testing.T) {
-	m, _, _ := newModel(t, 10, 5, "short\n"+strings.Repeat("x", 25)+"\nlast")
-	want := []int{1, 2, 2, 2, 3}
-	if len(m.srcLine) != len(want) {
-		t.Fatalf("srcLine = %v, want %v", m.srcLine, want)
+func TestWrapping(t *testing.T) {
+	m, _, _ := newModel(t, 10, 8, "short\n"+strings.Repeat("x", 25)+"\n- [x] done item here\n\tlast")
+	var src []int
+	var rows []string
+	for _, sl := range m.screen {
+		src = append(src, sl.src)
+		rows = append(rows, sl.prefix+sl.text)
 	}
-	for i := range want {
-		if m.srcLine[i] != want[i] {
-			t.Fatalf("srcLine = %v, want %v", m.srcLine, want)
+	wantSrc := []int{0, 1, 1, 1, 2, 2, 2, 3}
+	wantRows := []string{"short", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxx", "☑ done", "  item", "  here", "    last"}
+	if len(src) != len(wantSrc) {
+		t.Fatalf("src = %v, want %v\nrows = %q", src, wantSrc, rows)
+	}
+	for i := range wantSrc {
+		if src[i] != wantSrc[i] || rows[i] != wantRows[i] {
+			t.Fatalf("got src %v rows %q\nwant src %v rows %q", src, rows, wantSrc, wantRows)
 		}
+	}
+	if !m.screen[4].done || m.screen[0].item {
+		t.Errorf("item flags wrong: %+v", m.screen)
 	}
 }
 
-func TestEditOpensAtTopLine(t *testing.T) {
+func TestEditOpensAtCursorLine(t *testing.T) {
 	m, s, f := newModel(t, 10, 3, "one\n"+strings.Repeat("x", 25)+"\nthree\nfour")
-	m, _ = press(t, m, "jjj") // screen lines: one, xxx, xxx, xxx, three, four
+	m, _ = press(t, m, "jj") // cursor on "three"; screen: one, xxx, xxx, xxx, three, four
+	offset := m.offset
 	m, _ = press(t, m, "e")
 	if f.path != filepath.Join(s.Dir, "a.md") {
 		t.Errorf("opened %q", f.path)
 	}
-	if f.line != 2 {
-		t.Errorf("opened at line %d, want 2", f.line)
+	if f.line != 3 {
+		t.Errorf("opened at line %d, want 3", f.line)
 	}
-	if m.offset != 3 {
-		t.Errorf("unchanged note lost its scroll position: offset = %d", m.offset)
+	if m.cursor != 2 || m.offset != offset {
+		t.Errorf("unchanged note lost its position: cursor = %d, offset = %d (was %d)", m.cursor, m.offset, offset)
+	}
+}
+
+func TestCursorClampedAfterEdit(t *testing.T) {
+	m, _, f := newModel(t, 40, 10, "a\nb\nc\nd")
+	m, _ = press(t, m, "G")
+	body := "a\nb"
+	f.write = &body
+	m, _ = press(t, m, "e")
+	if m.cursor != 1 {
+		t.Errorf("cursor = %d, want 1", m.cursor)
 	}
 }
 
@@ -387,5 +417,224 @@ func TestCommandLineEditing(t *testing.T) {
 	m, _ = press(t, m, ":jq")
 	if m.mode != modeCommand || m.cmdline != "jq" {
 		t.Errorf("mode = %d, cmdline = %q", m.mode, m.cmdline)
+	}
+}
+
+// --- todos -------------------------------------------------------------------
+
+// bodyOnDisk reads the current note's file.
+func bodyOnDisk(t *testing.T, m Model) string {
+	t.Helper()
+	data, err := os.ReadFile(m.notes[m.idx].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+const groceries = "# Groceries\n- [ ] milk\n- [x] bread\n"
+
+func TestToggle(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, groceries)
+	m, _ = press(t, m, "jx")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [x] milk\n- [x] bread\n" {
+		t.Errorf("after x: %q", got)
+	}
+	m, _ = press(t, m, "j", "enter")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [x] milk\n- [ ] bread\n" {
+		t.Errorf("after enter: %q", got)
+	}
+	m, _ = press(t, m, "gx") // title line: nothing happens
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [x] milk\n- [ ] bread\n" {
+		t.Errorf("x on a text line changed the note: %q", got)
+	}
+}
+
+func TestDeleteItem(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, groceries)
+	m, _ = press(t, m, "jdd")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [x] bread\n" {
+		t.Errorf("after dd: %q", got)
+	}
+	if m.cursor != 1 {
+		t.Errorf("cursor = %d, want 1", m.cursor)
+	}
+	m, _ = press(t, m, "gdd") // title line: nothing happens
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [x] bread\n" {
+		t.Errorf("dd on a text line changed the note: %q", got)
+	}
+}
+
+func TestMoveItem(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, groceries)
+	m, _ = press(t, m, "jJ")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [x] bread\n- [ ] milk\n" {
+		t.Errorf("after J: %q", got)
+	}
+	if m.cursor != 2 {
+		t.Errorf("cursor did not follow the item: %d", m.cursor)
+	}
+	m, _ = press(t, m, "K")
+	if got := bodyOnDisk(t, m); got != groceries {
+		t.Errorf("after K: %q", got)
+	}
+}
+
+func TestAddItem(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, groceries)
+	m, _ = press(t, m, "jo")
+	if m.mode != modeInput {
+		t.Fatalf("o did not start input")
+	}
+	m, _ = press(t, m, "eggs", "enter") // keys typed in input mode don't trigger e
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [ ] milk\n- [ ] eggs\n- [x] bread\n" {
+		t.Errorf("after o: %q", got)
+	}
+	if m.cursor != 2 || m.mode != modeNormal {
+		t.Errorf("cursor = %d, mode = %d", m.cursor, m.mode)
+	}
+
+	m, _ = press(t, m, "O", "butter", "enter")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [ ] milk\n- [ ] butter\n- [ ] eggs\n- [x] bread\n" {
+		t.Errorf("after O: %q", got)
+	}
+}
+
+func TestAddItemOnTextLine(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, "# Plans\nsome text\n")
+	m, _ = press(t, m, "o", "first", "enter")
+	if got := bodyOnDisk(t, m); got != "# Plans\n- [ ] first\nsome text\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAddItemCancelled(t *testing.T) {
+	for _, keys := range [][]string{{"o", "eggs", "esc"}, {"o", "  ", "enter"}} {
+		m, _, _ := newModel(t, 60, 10, groceries)
+		m, _ = press(t, m, keys...)
+		if got := bodyOnDisk(t, m); got != groceries || m.mode != modeNormal {
+			t.Errorf("%q: body = %q, mode = %d", keys, got, m.mode)
+		}
+	}
+}
+
+func TestAddInputRow(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, groceries)
+	m, _ = press(t, m, "jo")
+	var inputAt = -1
+	for i, sl := range m.screen {
+		if sl.input {
+			inputAt = i
+		}
+	}
+	if inputAt != 2 || len(m.screen) != 4 {
+		t.Errorf("input row at %d of %d screen lines, want 2 of 4", inputAt, len(m.screen))
+	}
+	if !strings.Contains(m.statusLine(), "enter save") {
+		t.Errorf("status = %q", m.statusLine())
+	}
+}
+
+func TestRename(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, groceries)
+	m, _ = press(t, m, "jr")
+	if m.input.Value() != "milk" {
+		t.Errorf("input starts with %q, want milk", m.input.Value())
+	}
+	m, _ = press(t, m, "backspace", "backspace", "backspace", "backspace", "oat milk", "enter")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [ ] oat milk\n- [x] bread\n" {
+		t.Errorf("after r: %q", got)
+	}
+
+	m, _ = press(t, m, "cc", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "enter")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [ ] oat milk\n- [x] bread\n" {
+		t.Errorf("empty rename changed the text: %q", got)
+	}
+
+	m, _ = press(t, m, "gr") // title line
+	if m.mode != modeNormal {
+		t.Errorf("r on a text line started input")
+	}
+}
+
+func TestConvertLine(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, "# Plans\nmilk\n- bread\n\n")
+	m, _ = press(t, m, "j", "space", "t", "j", "space", "t")
+	if got := bodyOnDisk(t, m); got != "# Plans\n- [ ] milk\n- [ ] bread\n\n" {
+		t.Errorf("got %q", got)
+	}
+
+	// A converted blank line asks for its text right away.
+	m, _ = press(t, m, "j", "space", "t")
+	if m.mode != modeInput || m.inputKind != inputRename {
+		t.Fatalf("mode = %d, kind = %d", m.mode, m.inputKind)
+	}
+	m, _ = press(t, m, "eggs", "enter")
+	if got := bodyOnDisk(t, m); got != "# Plans\n- [ ] milk\n- [ ] bread\n- [ ] eggs\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAddToEmptyNote(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, "")
+	m, _ = press(t, m, "o", "first", "enter")
+	if got := bodyOnDisk(t, m); got != "- [ ] first\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestConflictReloads(t *testing.T) {
+	m, _, _ := newModel(t, 60, 10, groceries)
+	path := m.notes[m.idx].Path
+	outside := "# Groceries\n- [ ] milk\n- [ ] honey\n- [x] bread\n"
+	if err := os.WriteFile(path, []byte(outside), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+
+	m, _ = press(t, m, "jx")
+	if got := bodyOnDisk(t, m); got != outside {
+		t.Errorf("outside edit overwritten: %q", got)
+	}
+	if !m.isError || !strings.Contains(m.message, "changed on disk") {
+		t.Errorf("message = %q", m.message)
+	}
+	if m.notes[m.idx].Body != outside || len(m.src) != 4 {
+		t.Errorf("note not reloaded: %q", m.notes[m.idx].Body)
+	}
+
+	// The next action works on the reloaded note.
+	m, _ = press(t, m, "x")
+	if got := bodyOnDisk(t, m); got != "# Groceries\n- [x] milk\n- [ ] honey\n- [x] bread\n" {
+		t.Errorf("after retry: %q", got)
+	}
+}
+
+func TestRenderTodo(t *testing.T) {
+	m, _, _ := newModel(t, 80, 5, groceries)
+	out := m.render()
+	if !strings.Contains(out, "☐") || !strings.Contains(out, "☑") || strings.Contains(out, "[ ]") {
+		t.Errorf("checkboxes not rendered:\n%s", out)
+	}
+	m, _ = press(t, m, "j")
+	if !strings.Contains(m.statusLine(), "x toggle") {
+		t.Errorf("status on a todo line = %q", m.statusLine())
+	}
+}
+
+func TestConvertBlankLineCancelled(t *testing.T) {
+	for _, keys := range [][]string{{"esc"}, {"enter"}} {
+		m, _, _ := newModel(t, 60, 10, "# Plans\n\nmore\n")
+		m, _ = press(t, m, "j", "space", "t")
+		m, _ = press(t, m, keys...)
+		if got := bodyOnDisk(t, m); got != "# Plans\n\nmore\n" {
+			t.Errorf("%q: conversion not undone: %q", keys, got)
+		}
+		if m.mode != modeNormal || m.undoOnCancel {
+			t.Errorf("%q: mode = %d, undoOnCancel = %v", keys, m.mode, m.undoOnCancel)
+		}
 	}
 }

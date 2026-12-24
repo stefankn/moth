@@ -9,7 +9,7 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 - **Go**, module `github.com/stefankn/moth`
 - [Bubble Tea](https://github.com/charmbracelet/bubbletea) v2 (`charm.land/bubbletea/v2`): the app loop (Elm-style model/update/view)
 - [Lip Gloss](https://github.com/charmbracelet/lipgloss) v2 (`charm.land/lipgloss/v2`): styling
-- [Bubbles](https://github.com/charmbracelet/bubbles): ready-made components (later: single-line text input for todo items in milestone 3; the `:` command line is hand-written for now)
+- [Bubbles](https://github.com/charmbracelet/bubbles) v2 (`charm.land/bubbles/v2`): the single-line text input for adding and renaming todo items (the `:` command line is hand-written)
 - [Glamour](https://github.com/charmbracelet/glamour): renders markdown in the note viewer
 - [sahilm/fuzzy](https://github.com/sahilm/fuzzy): fuzzy note picker (later)
 - [fsnotify](https://github.com/fsnotify/fsnotify): watches the notes folder for changes (later)
@@ -22,7 +22,8 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 - Todos use the standard GitHub-style task syntax: `- [ ] task` / `- [x] done`.
 - Notes are sorted by last-modified time, most recent first.
 - Writes are atomic: write to a temp file, then rename it over the original.
-- When moth changes a todo, it only rewrites the lines it changed. The rest of the file stays exactly as it was.
+- When moth changes a todo, it only rewrites the lines it changed. The rest of the file stays exactly as it was (other text, indentation, marker style, `\r\n` endings, a missing final newline).
+- Before saving a todo change, moth checks that the file wasn't changed on disk since it was loaded (e.g. edited in another pane). If it was, nothing is written; moth reloads the note and shows "Note changed on disk, reloaded".
 
 ### Editing: in an external editor
 
@@ -30,25 +31,31 @@ moth **does not include its own text editor**. Notes are written in the user's o
 
 - Editor lookup order: `MOTH_EDITOR` → `$VISUAL` → `$EDITOR` → `vi`
 - The editor runs as `sh -c '<editor> "$@"' moth <args>`, so editor values with flags (e.g. `nvim -u minimal.vim`) work and file paths are never re-split.
-- The editor opens at the line shown at the top of the screen in moth (`+line`, or `file:line` for Helix). Later, in the todo view, this will be the selected item.
-- After the editor closes, moth reloads the notes and keeps the same note selected (and its scroll position).
+- The editor opens at the cursor line in moth (`+line`, or `file:line` for Helix).
+- After the editor closes, moth reloads the notes and keeps the same note selected, with its cursor and scroll position.
 - New notes open straight in the editor. A new note that is left empty is deleted when the editor closes.
 
-**Hybrid: moth handles todo actions itself.** These small, quick actions don't need an editor:
+**Hybrid: moth handles todo actions itself.** Every note has a **line cursor** (the highlighted line); there is no separate todo view. These small, quick actions don't need an editor:
 
 | Key | Action |
 |---|---|
-| `j` / `k` | move between items |
-| `space` / `x` | toggle done |
-| `a` / `o` | add item (single-line input) |
-| `cc` / `r` | rename item (single-line input) |
-| `dd` | delete item |
-| `J` / `K` | move item down / up |
-| `e` | open the whole note in the external editor |
+| `j` / `k` | move the cursor (the screen scrolls to follow) |
+| `x` / `enter` | toggle done (on a todo line) |
+| `o` / `O` | add an item below / above (single-line input); on a text line this starts a new list |
+| `r` / `cc` | rename the item (single-line input) |
+| `dd` | delete the item and its nested items |
+| `J` / `K` | move the item (with its nested items) down / up among items at the same indent |
+| `<space>t` | turn the current line into a todo; on a blank line it asks for the text, and cancelling undoes it |
+| `e` | open the whole note in the external editor at the cursor line |
+
+In the single-line input, `enter` saves and `esc` cancels. Adding with an empty text does nothing, and renaming to an empty text keeps the old text.
+
+`space` is a leader key (for `<space>t` and the planned `<space><space>` picker), so toggling uses `x` / `enter` rather than `space`.
 
 How a note is shown:
-- **Plain note:** rendered markdown, scrollable. Press `e` to edit.
-- **Todo list** (the note contains task-list lines): an interactive list with the actions above.
+- Todo items are shown as `☐ text` / `☑ text` (the file keeps `- [ ]` / `- [x]`). Finished items are crossed out and dimmed, and wrapped text lines up under the first line's text.
+- Other lines are shown as plain text for now; markdown rendering is planned for milestone 4.
+- The status line hints change depending on whether the cursor is on a todo line.
 
 ### Opening the editor: the `Opener` interface
 
@@ -76,13 +83,15 @@ When the editor runs in a separate pane, moth needs to notice changes some other
 | Key | Action | Status |
 |---|---|---|
 | `]n` / `[n` | next / previous note (wraps around) | done |
-| `j` / `k`, `g` / `G` | scroll, top / bottom | done |
+| `j` / `k`, `g` / `G` | move the cursor, first / last line | done |
 | `e` | edit the current note in the external editor | done |
+| todo keys | see the table above | done |
 | `n` | new note (opens the editor) | done |
 | `q`, `ctrl+c` | quit | done |
 | `gt` / `gT`, `<space>n` | alternatives for switching / new note | maybe |
 | `<space><space>` / `<space>f` | fuzzy note picker | planned |
-| `<space>t` | turn the current line(s) into todos | planned |
+| `<space>t` | turn the current line into a todo | done |
+| `<space>t` in a visual selection | turn several lines into todos | maybe |
 
 ### Command line
 
@@ -103,11 +112,11 @@ One note full screen (as in Antinote), with a status line showing the note title
 ```
 main.go
 internal/
-  store/    # Note type, List/Load/Save/Create/Delete, atomic writes (no UI code)
+  store/    # Note type, List/Load/Save/SaveIfUnchanged/Create/Delete, atomic writes (no UI code)
+  todo/     # parse task lines; toggle/add/rename/move/delete/convert without touching the rest of the file
   opener/   # editor lookup, Opener interface, ExecOpener; later RexOpener and others
-  ui/       # Bubble Tea app: note viewer, command line, status line; later todo view, picker
+  ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering)
   config/   # notes folder (MOTH_DIR); later the config file and keymap overrides
-  todo/     # (milestone 3) parse task lines; toggle/add/move/delete without touching the rest of the file
 ```
 
 The main idea: `store` and `todo` have no UI code and are unit tested. The UI only translates key presses into these operations and draws the result.
@@ -122,16 +131,18 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 ### 2. External editor (done)
 - [x] Editor lookup (`MOTH_EDITOR` / `$VISUAL` / `$EDITOR` / `vi`)
 - [x] `Opener` interface and `ExecOpener`
-- [x] `e` opens the current note at the top visible line, `n` creates a new note and opens it
+- [x] `e` opens the current note at the top visible line (the cursor line since milestone 3), `n` creates a new note and opens it
 - [x] Re-read the notes after the editor exits; discard new notes left empty
 - [x] `:` command line with `:q`, `:new`, `:delete` (with confirmation)
 - [x] Messages and errors on the status line
 
-### 3. Todos
-- [ ] `todo` package: parse, toggle, add, rename, move, delete (only the changed lines are rewritten)
-- [ ] Interactive todo list view with the keys above
-- [ ] Finished items crossed out
-- [ ] `<space>t` turns line(s) into todos
+### 3. Todos (done)
+- [x] `todo` package: parse, toggle, add, rename, move, delete, convert (only the changed lines are rewritten)
+- [x] Line cursor in every note, with the todo keys above
+- [x] Single-line input (Bubbles textinput) for adding and renaming
+- [x] `☐`/`☑` display; finished items crossed out and dimmed
+- [x] `<space>t` turns the current line into a todo
+- [x] Don't overwrite changes made on disk (reload instead)
 
 ### 4. Navigation and polish
 - [ ] Fuzzy note picker

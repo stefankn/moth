@@ -122,6 +122,47 @@ func TestSaveRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSaveIfUnchanged(t *testing.T) {
+	s := newStore(t)
+	writeNote(t, s, "a", "one", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	n, err := s.Load("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Unchanged on disk: saves and updates Modified.
+	n.Body = "two"
+	if err := s.SaveIfUnchanged(&n, n.Modified); err != nil {
+		t.Fatal(err)
+	}
+	// A second save based on the updated Modified also works.
+	n.Body = "three"
+	if err := s.SaveIfUnchanged(&n, n.Modified); err != nil {
+		t.Fatal(err)
+	}
+
+	// Changed on disk by someone else: not saved.
+	writeNote(t, s, "a", "outside edit", time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
+	n.Body = "four"
+	if err := s.SaveIfUnchanged(&n, n.Modified); !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+	if got, _ := s.Load("a"); got.Body != "outside edit" {
+		t.Errorf("outside edit overwritten: %q", got.Body)
+	}
+
+	// Removed on disk: not recreated.
+	if err := s.Delete("a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveIfUnchanged(&n, n.Modified); !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+	if _, err := os.Stat(filepath.Join(s.Dir, "a.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("deleted note was recreated: %v", err)
+	}
+}
+
 func TestSaveEmptyID(t *testing.T) {
 	s := newStore(t)
 	if err := s.Save(&Note{}); err == nil {

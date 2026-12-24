@@ -129,6 +129,21 @@ func (s *Store) Save(n *Note) error {
 	return nil
 }
 
+// ErrConflict is returned by SaveIfUnchanged when the file changed on disk.
+var ErrConflict = errors.New("note changed on disk")
+
+// SaveIfUnchanged saves n only if its file still has the modification time
+// loaded (as read when the note was loaded or last saved). If the file was
+// changed or removed in the meantime, nothing is written and ErrConflict is
+// returned.
+func (s *Store) SaveIfUnchanged(n *Note, loaded time.Time) error {
+	info, err := os.Stat(s.path(n.ID))
+	if err != nil || !info.ModTime().Equal(loaded) {
+		return fmt.Errorf("save note %s: %w", n.ID, ErrConflict)
+	}
+	return s.Save(n)
+}
+
 // Create makes a new, empty note with a timestamp ID.
 func (s *Store) Create() (Note, error) {
 	base := s.now().Format(idLayout)

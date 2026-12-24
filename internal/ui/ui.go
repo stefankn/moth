@@ -5,20 +5,12 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/stefankn/moth/internal/opener"
 	"github.com/stefankn/moth/internal/store"
-)
-
-const tabWidth = 4
-
-var (
-	statusStyle = lipgloss.NewStyle().Reverse(true)
-	hintStyle   = statusStyle.Faint(true)
-	errorStyle  = lipgloss.NewStyle().Foreground(lipgloss.Red).Bold(true)
+	"github.com/stefankn/moth/internal/todo"
 )
 
 type mode int
@@ -27,9 +19,21 @@ const (
 	modeNormal mode = iota
 	modeCommand
 	modeConfirmDelete
+	modeInput // single-line input for adding or renaming a todo
 )
 
-// Model shows one note at a time, full screen.
+type inputKind int
+
+const (
+	inputBelow inputKind = iota
+	inputAbove
+	inputRename
+)
+
+// prefixKeys start a two-key sequence such as "]n", "dd" or "<space>t".
+var prefixKeys = map[string]bool{"]": true, "[": true, "d": true, "c": true, "space": true}
+
+// Model shows one note at a time, full screen, with a line cursor.
 type Model struct {
 	store  *store.Store
 	opener opener.Opener
@@ -38,13 +42,21 @@ type Model struct {
 	idx   int // current note
 
 	width, height int
-	offset        int      // first visible screen line
-	lines         []string // current note, wrapped to width
-	srcLine       []int    // original 1-based line number of each entry in lines
+	src           []string     // current note split into lines
+	screen        []screenLine // src wrapped to the window width
+	offset        int          // first visible screen line
+	cursor        int          // current line, index into src
 
 	mode    mode
-	pending string // first key of a two-key sequence, e.g. "]"
+	pending string // first key of a two-key sequence
 	cmdline string // text typed after ':'
+
+	input     textinput.Model
+	inputKind inputKind
+	inputAt   int // rename: the line being renamed; add: where the new line goes
+
+	undoOnCancel bool   // cancelling the input restores undoBody (after <space>t on a blank line)
+	undoBody     string // the note's text before that conversion
 
 	message string // shown on the status row until the next key press
 	isError bool
@@ -66,10 +78,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.rewrap()
+		return m, nil
 	case opener.EditorClosedMsg:
 		m.editorClosed(msg)
+		return m, nil
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
+	}
+	if m.mode == modeInput { // e.g. cursor blink
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return m, cmd
 	}
 	return m, nil
 }
@@ -85,19 +104,32 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.commandKey(msg)
 	case modeConfirmDelete:
 		return m.confirmKey(key)
+	case modeInput:
+		return m.inputKey(msg)
 	}
 
 	m.message, m.isError = "", false
 
 	if m.pending != "" {
-		seq := m.pending + key
+		seq := m.pending + " " + key
 		m.pending = ""
 		switch seq {
-		case "]n":
+		case "] n":
 			m.switchNote(1)
-		case "[n":
+		case "[ n":
 			m.switchNote(-1)
+		case "d d":
+			m.deleteItem()
+		case "c c":
+			return m.startRename()
+		case "space t":
+			return m.convertLine()
 		}
+		return m, nil
+	}
+
+	if prefixKeys[key] {
+		m.pending = key
 		return m, nil
 	}
 
@@ -110,21 +142,31 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.newNote()
 	case ":":
 		m.mode, m.cmdline = modeCommand, ""
-	case "]", "[":
-		m.pending = key
 	case "j", "down":
-		m.scroll(1)
+		m.moveCursor(1)
 	case "k", "up":
-		m.scroll(-1)
+		m.moveCursor(-1)
 	case "g", "home":
-		m.offset = 0
+		m.moveCursor(-len(m.src))
 	case "G", "end":
-		m.offset = m.maxOffset()
+		m.moveCursor(len(m.src))
+	case "x", "enter":
+		m.toggleItem()
+	case "r":
+		return m.startRename()
+	case "o":
+		return m.startAdd(inputBelow)
+	case "O":
+		return m.startAdd(inputAbove)
+	case "J":
+		m.moveItem(1)
+	case "K":
+		m.moveItem(-1)
 	}
 	return m, nil
 }
 
-// --- editing -----------------------------------------------------------------
+// --- editing in the external editor -----------------------------------------
 
 func (m Model) editCurrent() (tea.Model, tea.Cmd) {
 	if len(m.notes) == 0 {
@@ -133,7 +175,7 @@ func (m Model) editCurrent() (tea.Model, tea.Cmd) {
 	}
 	n := m.notes[m.idx]
 	m.editing, m.created = n.ID, false
-	return m, m.opener.Open(n.Path, m.topLine())
+	return m, m.opener.Open(n.Path, m.cursor+1)
 }
 
 func (m Model) newNote() (tea.Model, tea.Cmd) {
@@ -236,8 +278,8 @@ func (m Model) confirmKey(key string) (tea.Model, tea.Cmd) {
 // --- state helpers -----------------------------------------------------------
 
 // reload re-reads the notes from the store and selects the note with id,
-// or the note at index fallback if id is not found. The scroll position is
-// kept only when the same note stays selected.
+// or the note at index fallback if id is not found. The cursor and scroll
+// position are kept only when the same note stays selected.
 func (m *Model) reload(id string, fallback int) {
 	oldID := m.currentID()
 	notes, err := m.store.List()
@@ -254,7 +296,7 @@ func (m *Model) reload(id string, fallback int) {
 		}
 	}
 	if m.currentID() != oldID {
-		m.offset = 0
+		m.offset, m.cursor = 0, 0
 	}
 	m.rewrap()
 }
@@ -276,103 +318,47 @@ func (m *Model) switchNote(delta int) {
 		return
 	}
 	m.idx = ((m.idx+delta)%len(m.notes) + len(m.notes)) % len(m.notes)
-	m.offset = 0
+	m.offset, m.cursor = 0, 0
 	m.rewrap()
 }
 
-func (m *Model) scroll(delta int) {
-	m.offset = max(0, min(m.offset+delta, m.maxOffset()))
+func (m *Model) moveCursor(delta int) {
+	m.cursor = max(0, min(m.cursor+delta, len(m.src)-1))
+	m.ensureVisible()
 }
 
 func (m Model) bodyHeight() int { return max(0, m.height-1) } // last row is the status line
 
-func (m Model) maxOffset() int { return max(0, len(m.lines)-m.bodyHeight()) }
-
-// topLine is the original line number shown at the top of the screen.
-func (m Model) topLine() int {
-	if m.offset >= len(m.srcLine) {
-		return 1
+// ensureVisible scrolls so that all screen lines of the cursor line are
+// visible (or at least its first one, if it is taller than the screen).
+func (m *Model) ensureVisible() {
+	first, last := -1, -1
+	for i, sl := range m.screen {
+		if sl.src == m.cursor || (sl.input && m.inputKind != inputRename) {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
 	}
-	return m.srcLine[m.offset]
-}
-
-// rewrap splits the current note into lines that fit the window width,
-// remembering which original line each screen line came from.
-func (m *Model) rewrap() {
-	m.lines, m.srcLine = nil, nil
-	if len(m.notes) == 0 || m.width <= 0 {
+	if first < 0 {
 		m.offset = 0
 		return
 	}
-	body := strings.ReplaceAll(m.notes[m.idx].Body, "\t", strings.Repeat(" ", tabWidth))
-	body = strings.TrimRight(body, "\n")
-	if body != "" {
-		for i, line := range strings.Split(body, "\n") {
-			for part := range strings.SplitSeq(lipgloss.Wrap(line, m.width, ""), "\n") {
-				m.lines = append(m.lines, part)
-				m.srcLine = append(m.srcLine, i+1)
-			}
-		}
+	h := m.bodyHeight()
+	if last >= m.offset+h {
+		m.offset = last - h + 1
 	}
-	m.offset = min(m.offset, m.maxOffset())
+	if first < m.offset || last-first >= h {
+		m.offset = first
+	}
+	m.offset = max(0, min(m.offset, max(0, len(m.screen)-h)))
 }
 
-// --- view --------------------------------------------------------------------
-
-func (m Model) View() tea.View {
-	v := tea.NewView(m.render())
-	v.AltScreen = true
-	return v
-}
-
-func (m Model) render() string {
-	if m.width <= 0 || m.height <= 0 {
-		return ""
+// currentItem returns the todo item on the cursor line, if there is one.
+func (m Model) currentItem() (todo.Item, bool) {
+	if m.cursor >= len(m.src) {
+		return todo.Item{}, false
 	}
-
-	body := make([]string, m.bodyHeight())
-	if len(m.notes) == 0 {
-		if len(body) > 0 {
-			msg := fmt.Sprintf("No notes yet in %s, press n to create one", m.store.Dir)
-			body[len(body)/2] = lipgloss.PlaceHorizontal(m.width, lipgloss.Center, ansi.Truncate(msg, m.width, "…"))
-		}
-	} else {
-		end := min(m.offset+len(body), len(m.lines))
-		copy(body, m.lines[m.offset:end])
-	}
-
-	return strings.Join(append(body, m.statusLine()), "\n")
-}
-
-func (m Model) statusLine() string {
-	switch {
-	case m.mode == modeCommand:
-		return ansi.Truncate(":"+m.cmdline+"█", m.width, "")
-	case m.mode == modeConfirmDelete:
-		return m.fill(fmt.Sprintf(" Delete %q? (y/n)", m.notes[m.idx].Title), "")
-	case m.isError:
-		return errorStyle.Render(ansi.Truncate(" "+m.message, m.width, "…"))
-	case m.message != "":
-		return ansi.Truncate(" "+m.message, m.width, "…")
-	}
-
-	left := " moth"
-	if len(m.notes) > 0 {
-		left = fmt.Sprintf(" %s · %d/%d", m.notes[m.idx].Title, m.idx+1, len(m.notes))
-	}
-	if m.pending != "" {
-		left += "  " + m.pending
-	}
-	return m.fill(left, "]n/[n note  e edit  n new  : cmd  q quit ")
-}
-
-// fill renders a full-width status bar with left text and faint right-aligned
-// hints, dropping the hints and truncating left when there isn't room.
-func (m Model) fill(left, hints string) string {
-	gap := m.width - lipgloss.Width(left) - lipgloss.Width(hints)
-	if gap < 1 {
-		line := ansi.Truncate(left, m.width, "…")
-		return statusStyle.Render(line + strings.Repeat(" ", max(0, m.width-lipgloss.Width(line))))
-	}
-	return statusStyle.Render(left+strings.Repeat(" ", gap)) + hintStyle.Render(hints)
+	return todo.Parse(m.src[m.cursor])
 }
