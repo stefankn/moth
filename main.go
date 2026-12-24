@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/stefankn/moth/internal/config"
+	"github.com/stefankn/moth/internal/opener"
 	"github.com/stefankn/moth/internal/store"
 	"github.com/stefankn/moth/internal/ui"
 )
@@ -32,6 +33,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	_, err = tea.NewProgram(ui.New(dir, notes)).Run()
+	o := opener.ExecOpener{Editor: opener.Editor()}
+	_, err = tea.NewProgram(ui.New(s, o, notes)).Run()
 	return err
 }

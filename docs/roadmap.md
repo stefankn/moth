@@ -7,9 +7,9 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 ### Stack
 
 - **Go**, module `github.com/stefankn/moth`
-- [Bubble Tea](https://github.com/charmbracelet/bubbletea): the app loop (Elm-style model/update/view)
-- [Lip Gloss](https://github.com/charmbracelet/lipgloss): styling
-- [Bubbles](https://github.com/charmbracelet/bubbles): ready-made components (single-line text input, list, viewport)
+- [Bubble Tea](https://github.com/charmbracelet/bubbletea) v2 (`charm.land/bubbletea/v2`): the app loop (Elm-style model/update/view)
+- [Lip Gloss](https://github.com/charmbracelet/lipgloss) v2 (`charm.land/lipgloss/v2`): styling
+- [Bubbles](https://github.com/charmbracelet/bubbles): ready-made components (later: single-line text input for todo items in milestone 3; the `:` command line is hand-written for now)
 - [Glamour](https://github.com/charmbracelet/glamour): renders markdown in the note viewer
 - [sahilm/fuzzy](https://github.com/sahilm/fuzzy): fuzzy note picker (later)
 - [fsnotify](https://github.com/fsnotify/fsnotify): watches the notes folder for changes (later)
@@ -29,9 +29,10 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 moth **does not include its own text editor**. Notes are written in the user's own editor (Helix, Vim, Neovim, …).
 
 - Editor lookup order: `MOTH_EDITOR` → `$VISUAL` → `$EDITOR` → `vi`
-- The editor command runs through `sh -c`, so values with arguments (e.g. `nvim -u minimal.vim`) work.
-- When possible, the editor opens at the line currently selected in moth (`+line`, or `file:line` for Helix).
-- New notes open straight in the editor.
+- The editor runs as `sh -c '<editor> "$@"' moth <args>`, so editor values with flags (e.g. `nvim -u minimal.vim`) work and file paths are never re-split.
+- The editor opens at the line shown at the top of the screen in moth (`+line`, or `file:line` for Helix). Later, in the todo view, this will be the selected item.
+- After the editor closes, moth reloads the notes and keeps the same note selected (and its scroll position).
+- New notes open straight in the editor. A new note that is left empty is deleted when the editor closes.
 
 **Hybrid: moth handles todo actions itself.** These small, quick actions don't need an editor:
 
@@ -54,13 +55,15 @@ How a note is shown:
 How moth opens the editor is behind a small interface, so different terminals and multiplexers can each have their own implementation:
 
 ```go
+// Open returns a Bubble Tea command; when editing is done it sends
+// EditorClosedMsg{Path, Err}.
 type Opener interface {
-    Open(path string, line int) (wait func() error, err error)
+    Open(path string, line int) tea.Cmd
 }
 ```
 
-- **`ExecOpener`** (default): uses `tea.ExecProcess` to pause moth, run the editor in its place, and re-read the note when the editor exits.
-- **`RexOpener`** (later): opens the editor in a new split or floating pane in the Rex terminal while moth keeps running.
+- **`ExecOpener`** (default, done): uses `tea.ExecProcess` to pause moth and run the editor in its place. `EditorClosedMsg` arrives when the editor exits.
+- **`RexOpener`** (later): opens the editor in a new split or floating pane in the Rex terminal while moth keeps running. It can send `EditorClosedMsg` right away (or when the pane closes, if Rex can report that) and rely on folder watching for live updates.
 - Config: `opener = "auto" | "exec" | "rex-split" | "rex-float"`. `auto` uses Rex when it is detected and falls back to exec otherwise.
 - Others can be added the same way later: tmux, zellij, kitty, wezterm.
 
@@ -68,48 +71,61 @@ type Opener interface {
 
 When the editor runs in a separate pane, moth needs to notice changes some other way. It will do this by **watching the notes folder** (fsnotify), which also picks up edits made outside moth.
 
-### Global keybindings (draft)
+### Global keybindings
 
-| Key | Action |
-|---|---|
-| `]n` / `[n` (or `gt` / `gT`) | next / previous note |
-| `n` or `<space>n` | new note (opens the editor) |
-| `<space><space>` / `<space>f` | fuzzy note picker |
-| `<space>t` | turn the current line(s) into todos |
-| `:delete` | delete the note (with confirmation) |
-| `:q` / `q` | quit |
+| Key | Action | Status |
+|---|---|---|
+| `]n` / `[n` | next / previous note (wraps around) | done |
+| `j` / `k`, `g` / `G` | scroll, top / bottom | done |
+| `e` | edit the current note in the external editor | done |
+| `n` | new note (opens the editor) | done |
+| `q`, `ctrl+c` | quit | done |
+| `gt` / `gT`, `<space>n` | alternatives for switching / new note | maybe |
+| `<space><space>` / `<space>f` | fuzzy note picker | planned |
+| `<space>t` | turn the current line(s) into todos | planned |
+
+### Command line
+
+`:` opens a vim-style command line on the status row (`enter` runs, `esc` cancels, `backspace` on an empty line cancels). Messages and errors are shown on the status row until the next key press.
+
+| Command | Action | Status |
+|---|---|---|
+| `:q`, `:quit` | quit | done |
+| `:new` | new note, same as `n` | done |
+| `:delete`, `:del` | delete the current note after a y/n confirmation | done |
 
 ### Layout
 
-The starting layout is one note full screen (as in Antinote), with a pop-up picker for switching notes, and a status line showing the note title and position (e.g. `3/12`).
+One note full screen (as in Antinote), with a status line showing the note title and position (e.g. `3/12`) and key hints. A pop-up picker for switching notes comes in milestone 4.
 
 ## Code layout
 
 ```
 main.go
 internal/
-  store/    # Note type, List/Load/Save/Delete, atomic writes (no UI code)
-  todo/     # parse task lines; toggle/add/move/delete without touching the rest of the file (heavily tested)
-  opener/   # Opener interface, ExecOpener, later RexOpener and others
-  ui/       # Bubble Tea app: note viewer, todo list view, picker, status line
-  config/   # notes folder, editor, opener, keymap overrides
+  store/    # Note type, List/Load/Save/Create/Delete, atomic writes (no UI code)
+  opener/   # editor lookup, Opener interface, ExecOpener; later RexOpener and others
+  ui/       # Bubble Tea app: note viewer, command line, status line; later todo view, picker
+  config/   # notes folder (MOTH_DIR); later the config file and keymap overrides
+  todo/     # (milestone 3) parse task lines; toggle/add/move/delete without touching the rest of the file
 ```
 
 The main idea: `store` and `todo` have no UI code and are unit tested. The UI only translates key presses into these operations and draws the result.
 
 ## Milestones
 
-### 1. Store and navigation
-- [ ] `git init`, basic project setup
-- [ ] `store`: list, load and save notes in the notes folder; atomic writes
-- [ ] Read-only TUI: show a note, switch with `]n` / `[n`, status line
+### 1. Store and navigation (done)
+- [x] `git init`, basic project setup
+- [x] `store`: list, load and save notes in the notes folder; atomic writes
+- [x] Read-only TUI: show a note, switch with `]n` / `[n`, status line
 
-### 2. External editor
-- [ ] Editor lookup (`MOTH_EDITOR` / `$VISUAL` / `$EDITOR` / `vi`)
-- [ ] `Opener` interface and `ExecOpener`
-- [ ] `e` opens the current note, `n` creates a new note and opens it
-- [ ] Re-read the note after the editor exits
-- [ ] `:delete` with confirmation
+### 2. External editor (done)
+- [x] Editor lookup (`MOTH_EDITOR` / `$VISUAL` / `$EDITOR` / `vi`)
+- [x] `Opener` interface and `ExecOpener`
+- [x] `e` opens the current note at the top visible line, `n` creates a new note and opens it
+- [x] Re-read the notes after the editor exits; discard new notes left empty
+- [x] `:` command line with `:q`, `:new`, `:delete` (with confirmation)
+- [x] Messages and errors on the status line
 
 ### 3. Todos
 - [ ] `todo` package: parse, toggle, add, rename, move, delete (only the changed lines are rewritten)
