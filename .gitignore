@@ -1,0 +1,6 @@
+# Build output
+/moth
+/dist/
+
+# macOS
+.DS_Store
