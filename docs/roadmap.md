@@ -11,7 +11,7 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 - [Lip Gloss](https://github.com/charmbracelet/lipgloss) v2 (`charm.land/lipgloss/v2`): styling
 - [Bubbles](https://github.com/charmbracelet/bubbles) v2 (`charm.land/bubbles/v2`): the single-line text input for adding and renaming todo items (the `:` command line is hand-written)
 - [Glamour](https://github.com/charmbracelet/glamour): renders markdown in the note viewer
-- [sahilm/fuzzy](https://github.com/sahilm/fuzzy): fuzzy note picker (later)
+- [sahilm/fuzzy](https://github.com/sahilm/fuzzy): matching in the note picker
 - [fsnotify](https://github.com/fsnotify/fsnotify): watches the notes folder for changes (later)
 
 ### Storage: plain markdown files
@@ -89,7 +89,7 @@ When the editor runs in a separate pane, moth needs to notice changes some other
 | `n` | new note (opens the editor) | done |
 | `q`, `ctrl+c` | quit | done |
 | `gt` / `gT`, `<space>n` | alternatives for switching / new note | maybe |
-| `<space><space>` / `<space>f` | fuzzy note picker | planned |
+| `<space><space>` / `<space>f` | fuzzy note picker (see below) | done |
 | `<space>t` | turn the current line into a todo | done |
 | `<space>t` in a visual selection | turn several lines into todos | maybe |
 
@@ -105,7 +105,15 @@ When the editor runs in a separate pane, moth needs to notice changes some other
 
 ### Layout
 
-One note full screen (as in Antinote), with a status line showing the note title and position (e.g. `3/12`) and key hints. A pop-up picker for switching notes comes in milestone 4.
+One note full screen (as in Antinote), with a status line showing the note title and position (e.g. `3/12`) and key hints.
+
+### Note picker
+
+`<space><space>` or `<space>f` opens a centred pop-up over the note: a search field, then the notes with their age (`5m`, `3h`, `2d`, `4w`, then the date).
+
+- Typing filters by fuzzy-matching note titles; matched letters are highlighted. Best matches come first; equal matches keep the newest first. With an empty query, all notes are listed and the current note is selected.
+- `ctrl+j` / `ctrl+n` / `down` and `ctrl+k` / `ctrl+p` / `up` move the selection (wrapping around). `j` / `k` are typed into the search field, as in fzf.
+- `enter` opens the selected note; `esc`, or `backspace` on an empty query, closes the picker.
 
 ## Code layout
 
@@ -115,7 +123,7 @@ internal/
   store/    # Note type, List/Load/Save/SaveIfUnchanged/Create/Delete, atomic writes (no UI code)
   todo/     # parse task lines; toggle/add/rename/move/delete/convert without touching the rest of the file
   opener/   # editor lookup, Opener interface, ExecOpener; later RexOpener and others
-  ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering)
+  ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering), picker.go (note picker)
   config/   # notes folder (MOTH_DIR); later the config file and keymap overrides
 ```
 
@@ -145,7 +153,7 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 - [x] Don't overwrite changes made on disk (reload instead)
 
 ### 4. Navigation and polish
-- [ ] Fuzzy note picker
+- [x] Fuzzy note picker
 - [ ] Markdown rendering with Glamour for plain notes
 - [ ] Config file (notes folder, editor, opener, keymap)
 - [ ] Watch the notes folder with fsnotify so outside edits show up live
@@ -160,4 +168,6 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 - **Rex CLI:** the exact commands for split and floating panes, whether a split can be placed relative to `REX_BLOCK`, whether moth can be told when a pane closes, and whether an existing editor pane can be focused instead of opening a second one. To check, the sandbox must allow `~/Library/Application Support/com.superlogical.rex` and `~/Library/Application Support/rex`.
 - Quick-capture mode (a one-line input that adds a todo without opening a note)?
 - Sidebar layout with a list of notes as an alternative to full screen plus the picker?
+- Markdown display: Glamour renders a whole document at once, so its output can't be mapped back to source lines, which the line cursor and todo keys need. Alternative: style each line ourselves (headings, bullets, bold/italic/code, links, code blocks).
+- Picker: also search note text, and create a new note from the query when nothing matches?
 - Antinote-style trigger keywords (e.g. a first line of `todo` turns the note into a list)?

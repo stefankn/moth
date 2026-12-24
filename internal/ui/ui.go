@@ -4,6 +4,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -19,7 +20,8 @@ const (
 	modeNormal mode = iota
 	modeCommand
 	modeConfirmDelete
-	modeInput // single-line input for adding or renaming a todo
+	modeInput  // single-line input for adding or renaming a todo
+	modePicker // fuzzy note picker
 )
 
 type inputKind int
@@ -51,6 +53,10 @@ type Model struct {
 	pending string // first key of a two-key sequence
 	cmdline string // text typed after ':'
 
+	picker picker
+
+	now func() time.Time // replaceable in tests
+
 	input     textinput.Model
 	inputKind inputKind
 	inputAt   int // rename: the line being renamed; add: where the new line goes
@@ -68,7 +74,7 @@ type Model struct {
 
 // New returns a Model showing notes from s, edited with o.
 func New(s *store.Store, o opener.Opener, notes []store.Note) Model {
-	return Model{store: s, opener: o, notes: notes}
+	return Model{store: s, opener: o, notes: notes, now: time.Now}
 }
 
 func (m Model) Init() tea.Cmd { return nil }
@@ -85,12 +91,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	}
-	if m.mode == modeInput { // e.g. cursor blink
-		var cmd tea.Cmd
+	var cmd tea.Cmd
+	switch m.mode { // other messages for the focused input, e.g. paste
+	case modeInput:
 		m.input, cmd = m.input.Update(msg)
-		return m, cmd
+	case modePicker:
+		before := m.picker.input.Value()
+		m.picker.input, cmd = m.picker.input.Update(msg)
+		m.picker.queryChanged(before, m.notes)
 	}
-	return m, nil
+	return m, cmd
 }
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -106,6 +116,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.confirmKey(key)
 	case modeInput:
 		return m.inputKey(msg)
+	case modePicker:
+		return m.pickerKey(msg)
 	}
 
 	m.message, m.isError = "", false
@@ -124,6 +136,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.startRename()
 		case "space t":
 			return m.convertLine()
+		case "space space", "space f":
+			return m.openPicker()
 		}
 		return m, nil
 	}

@@ -71,6 +71,12 @@ var specialKeys = map[string]tea.KeyPressMsg{
 	"backspace": {Code: tea.KeyBackspace},
 	"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
 	"space":     {Code: tea.KeySpace, Text: " "},
+	"ctrl+j":    {Code: 'j', Mod: tea.ModCtrl},
+	"ctrl+k":    {Code: 'k', Mod: tea.ModCtrl},
+	"ctrl+n":    {Code: 'n', Mod: tea.ModCtrl},
+	"ctrl+p":    {Code: 'p', Mod: tea.ModCtrl},
+	"down":      {Code: tea.KeyDown},
+	"up":        {Code: tea.KeyUp},
 }
 
 // press sends keys to m. Names in specialKeys are single keys; any other

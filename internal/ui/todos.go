@@ -107,14 +107,21 @@ func (m Model) startRename() (tea.Model, tea.Cmd) {
 	return m.startInput(inputRename, m.cursor, it.Text)
 }
 
-func (m Model) startInput(kind inputKind, at int, value string) (tea.Model, tea.Cmd) {
-	m.input = textinput.New()
-	m.input.Prompt = ""
-	styles := m.input.Styles()
+// newInput returns a single-line input holding value, with the cursor at
+// the end. Call Focus on it to start typing.
+func newInput(value string) textinput.Model {
+	in := textinput.New()
+	in.Prompt = ""
+	styles := in.Styles()
 	styles.Cursor.Blink = false // a steady cursor; also keeps blink timers out of the update loop
-	m.input.SetStyles(styles)
-	m.input.SetValue(value)
-	m.input.CursorEnd()
+	in.SetStyles(styles)
+	in.SetValue(value)
+	in.CursorEnd()
+	return in
+}
+
+func (m Model) startInput(kind inputKind, at int, value string) (tea.Model, tea.Cmd) {
+	m.input = newInput(value)
 	cmd := m.input.Focus()
 	m.mode, m.inputKind, m.inputAt = modeInput, kind, at
 	m.rewrap()

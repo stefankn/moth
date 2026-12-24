@@ -127,7 +127,11 @@ func (m Model) render() string {
 		}
 	}
 
-	return strings.Join(append(rows, m.statusLine()), "\n")
+	out := strings.Join(append(rows, m.statusLine()), "\n")
+	if m.mode == modePicker {
+		out = m.overlayPicker(out)
+	}
+	return out
 }
 
 func (m Model) renderLine(sl screenLine) string {
@@ -176,10 +180,15 @@ func (m Model) statusLine() string {
 	}
 
 	hints := hintsText
-	if m.mode == modeInput {
+	switch m.mode {
+	case modePicker:
+		hints = hintsPicker
+	case modeInput:
 		hints = hintsEdit
-	} else if _, ok := m.currentItem(); ok {
-		hints = hintsItem
+	default:
+		if _, ok := m.currentItem(); ok {
+			hints = hintsItem
+		}
 	}
 	return m.fill(left, hints)
 }
