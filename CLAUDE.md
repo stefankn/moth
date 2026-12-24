@@ -6,6 +6,8 @@ moth is a terminal (TUI) app for markdown notes and todo lists, written in Go wi
 
 ## Commands
 
+The `justfile` wraps the common commands. Run `just` to list them; `just check` (gofmt check, vet, tests) is the one to run before committing, and `just demo` runs moth against a scratch folder with sample notes. The underlying commands:
+
 ```sh
 go run .                                   # run against ~/.local/share/moth
 MOTH_DIR=/tmp/notes go run .               # run against another notes folder
