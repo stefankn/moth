@@ -11,6 +11,7 @@ import (
 	"github.com/stefankn/moth/internal/opener"
 	"github.com/stefankn/moth/internal/store"
 	"github.com/stefankn/moth/internal/ui"
+	"github.com/stefankn/moth/internal/watch"
 )
 
 func main() {
@@ -34,6 +35,16 @@ func run() error {
 		return err
 	}
 	o := opener.ExecOpener{Editor: opener.Editor()}
-	_, err = tea.NewProgram(ui.New(s, o, notes)).Run()
+	m := ui.New(s, o, notes)
+
+	// Without a watcher moth still works; it just doesn't see outside edits live.
+	if w, err := watch.Start(dir); err != nil {
+		m = m.WithError("Not watching notes folder: " + err.Error())
+	} else {
+		defer w.Close()
+		m = m.WithChanges(w.Changes(), w.Errors())
+	}
+
+	_, err = tea.NewProgram(m).Run()
 	return err
 }

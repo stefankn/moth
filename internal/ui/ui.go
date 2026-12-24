@@ -57,6 +57,9 @@ type Model struct {
 
 	now func() time.Time // replaceable in tests
 
+	changes   <-chan struct{} // notes folder changed (nil: not watching)
+	watchErrs <-chan error
+
 	input     textinput.Model
 	inputKind inputKind
 	inputAt   int // rename: the line being renamed; add: where the new line goes
@@ -77,7 +80,7 @@ func New(s *store.Store, o opener.Opener, notes []store.Note) Model {
 	return Model{store: s, opener: o, notes: notes, now: time.Now}
 }
 
-func (m Model) Init() tea.Cmd { return nil }
+func (m Model) Init() tea.Cmd { return m.waitForChange() }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -85,6 +88,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.rewrap()
 		return m, nil
+	case notesChangedMsg:
+		m.notesChanged()
+		return m, m.waitForChange()
+	case watchErrorMsg:
+		m.setError("Watching notes folder: " + msg.err.Error())
+		return m, m.waitForChange()
 	case opener.EditorClosedMsg:
 		m.editorClosed(msg)
 		return m, nil
@@ -295,12 +304,17 @@ func (m Model) confirmKey(key string) (tea.Model, tea.Cmd) {
 // or the note at index fallback if id is not found. The cursor and scroll
 // position are kept only when the same note stays selected.
 func (m *Model) reload(id string, fallback int) {
-	oldID := m.currentID()
 	notes, err := m.store.List()
 	if err != nil {
 		m.setError(err.Error())
 		return
 	}
+	m.useNotes(notes, id, fallback)
+}
+
+// useNotes replaces the notes with a freshly listed set; see reload.
+func (m *Model) useNotes(notes []store.Note, id string, fallback int) {
+	oldID := m.currentID()
 	m.notes = notes
 	m.idx = max(0, min(fallback, len(notes)-1))
 	for i, n := range notes {

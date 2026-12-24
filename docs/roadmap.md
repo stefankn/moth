@@ -12,7 +12,7 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 - [Bubbles](https://github.com/charmbracelet/bubbles) v2 (`charm.land/bubbles/v2`): the single-line text input for adding and renaming todo items (the `:` command line is hand-written)
 - [Glamour](https://github.com/charmbracelet/glamour): renders markdown in the note viewer
 - [sahilm/fuzzy](https://github.com/sahilm/fuzzy): matching in the note picker
-- [fsnotify](https://github.com/fsnotify/fsnotify): watches the notes folder for changes (later)
+- [fsnotify](https://github.com/fsnotify/fsnotify): watches the notes folder for changes
 
 ### Storage: plain markdown files
 
@@ -24,6 +24,10 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 - Writes are atomic: write to a temp file, then rename it over the original.
 - When moth changes a todo, it only rewrites the lines it changed. The rest of the file stays exactly as it was (other text, indentation, marker style, `\r\n` endings, a missing final newline).
 - Before saving a todo change, moth checks that the file wasn't changed on disk since it was loaded (e.g. edited in another pane). If it was, nothing is written; moth reloads the note and shows "Note changed on disk, reloaded".
+- moth **watches the notes folder** (not subfolders) and reloads when notes are created, changed, removed or renamed outside it. Events are batched until the folder has been quiet for 150ms. Only `*.md` files whose name doesn't start with `.` count, so temp and swap files are ignored, and moth's own saves don't cause a reload.
+  - The current note, cursor and scroll position are kept. If the current note was deleted, the next note is selected ("Note deleted on disk").
+  - An open todo input is cancelled if its note changed ("Note changed on disk"); the picker re-runs its query; a delete confirmation is cancelled if its note is gone.
+  - If the folder can't be watched, moth still runs and says so on the status line.
 
 ### Editing: in an external editor
 
@@ -76,7 +80,7 @@ type Opener interface {
 
 **Detecting Rex:** `TERM_PROGRAM == "rex"`, plus the `rex` binary found on `PATH` or in `$REX_BIN_DIR`. `REX_BLOCK` identifies the current pane, so a new pane can open next to moth.
 
-When the editor runs in a separate pane, moth needs to notice changes some other way. It will do this by **watching the notes folder** (fsnotify), which also picks up edits made outside moth.
+When the editor runs in a separate pane, moth notices changes by watching the notes folder (done in milestone 4), which also picks up edits made outside moth.
 
 ### Global keybindings
 
@@ -124,6 +128,7 @@ internal/
   todo/     # parse task lines; toggle/add/rename/move/delete/convert without touching the rest of the file
   opener/   # editor lookup, Opener interface, ExecOpener; later RexOpener and others
   ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering), picker.go (note picker)
+  watch/    # watches the notes folder and batches events into change signals (no UI code)
   config/   # notes folder (MOTH_DIR); later the config file and keymap overrides
 ```
 
@@ -156,7 +161,7 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 - [x] Fuzzy note picker
 - [ ] Markdown rendering with Glamour for plain notes
 - [ ] Config file (notes folder, editor, opener, keymap)
-- [ ] Watch the notes folder with fsnotify so outside edits show up live
+- [x] Watch the notes folder with fsnotify so outside edits show up live
 
 ### 5. Terminal integrations
 - [ ] `RexOpener`: split pane and floating pane
