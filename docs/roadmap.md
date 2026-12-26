@@ -12,10 +12,11 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 - [Bubbles](https://github.com/charmbracelet/bubbles) v2 (`charm.land/bubbles/v2`): the single-line text input for adding and renaming todo items (the `:` command line is hand-written)
 - [sahilm/fuzzy](https://github.com/sahilm/fuzzy): matching in the note picker
 - [fsnotify](https://github.com/fsnotify/fsnotify): watches the notes folder for changes
+- [BurntSushi/toml](https://github.com/BurntSushi/toml): the config file
 
 ### Storage: plain markdown files
 
-- One note is one `.md` file, all in a single folder. The default is `~/.local/share/moth/`; it can be overridden with the `MOTH_DIR` env var or config.
+- One note is one `.md` file, all in a single folder. The default is `~/.local/share/moth/`; it can be overridden with `notes_dir` in the config file or the `MOTH_DIR` env var.
 - File names are stable IDs such as `20261224-140312.md`, so renaming a title never renames the file.
 - The **first line of a note is its title**, as in Antinote. There is no frontmatter.
 - Todos use the standard GitHub-style task syntax: `- [ ] task` / `- [x] done`.
@@ -32,7 +33,7 @@ moth is a terminal (TUI) app for notes and todo lists, inspired by Antinote. It 
 
 moth **does not include its own text editor**. Notes are written in the user's own editor (Helix, Vim, Neovim, …).
 
-- Editor lookup order: `MOTH_EDITOR` → `$VISUAL` → `$EDITOR` → `vi`
+- Editor lookup order: `MOTH_EDITOR` → `editor` in the config file → `$VISUAL` → `$EDITOR` → `vi`
 - The editor runs as `sh -c '<editor> "$@"' moth <args>`, so editor values with flags (e.g. `nvim -u minimal.vim`) work and file paths are never re-split.
 - The editor opens at the cursor line in moth (`+line`, or `file:line` for Helix).
 - After the editor closes, moth reloads the notes and keeps the same note selected, with its cursor and scroll position.
@@ -77,14 +78,31 @@ type Opener interface {
 }
 ```
 
-- **`ExecOpener`** (default, done): uses `tea.ExecProcess` to pause moth and run the editor in its place. `EditorClosedMsg` arrives when the editor exits.
-- **`RexOpener`** (later): opens the editor in a new split or floating pane in the Rex terminal while moth keeps running. It can send `EditorClosedMsg` right away (or when the pane closes, if Rex can report that) and rely on folder watching for live updates.
-- Config: `opener = "auto" | "exec" | "rex-split" | "rex-float"`. `auto` uses Rex when it is detected and falls back to exec otherwise.
+- **`ExecOpener`** (done): uses `tea.ExecProcess` to pause moth and run the editor in its place. `EditorClosedMsg` arrives when the editor exits.
+- **`RexOpener`** (done): opens the editor in a Rex pane while moth keeps running; edits show up live through folder watching.
+  - `rex-split`: `rex split -b $REX_BLOCK --split=<dir> --ratio <n> -- sh -c …`, next to moth's own pane.
+  - `rex-float`: a floating pane, made with `rex api call session.new_layer` (the CLI has no float command) in moth's window; the session and window come from `rex whoami --json` at startup.
+  - The pane runs the same `sh -c '<editor> "$@"'` command in the notes folder, with moth's `PATH`, labelled `moth`.
+  - `rex wait <pane> --json` blocks until the editor exits and gives its `exit_code`; that becomes `EditorClosedMsg`, and focus goes back to moth's pane.
+  - Pressing `e` on a note whose pane is still open focuses that pane instead of opening a second one. Different notes can be open in several panes at once; each one closes on its own (a new note left empty is still discarded).
+- `opener = "auto" | "exec" | "rex-split" | "rex-float"` in the config file, or `MOTH_OPENER`. `auto` (the default) uses `rex-float` in Rex and `exec` elsewhere.
+- **Detecting Rex:** `TERM_PROGRAM == "rex"`, `REX_BLOCK` set and `rex` on `PATH`. If a Rex opener is asked for outside Rex, or `rex whoami` fails, moth falls back to exec and says why on the status line.
 - Others can be added the same way later: tmux, zellij, kitty, wezterm.
 
-**Detecting Rex:** `TERM_PROGRAM == "rex"`, plus the `rex` binary found on `PATH` or in `$REX_BIN_DIR`. `REX_BLOCK` identifies the current pane, so a new pane can open next to moth.
+### Config file
 
-When the editor runs in a separate pane, moth notices changes by watching the notes folder (done in milestone 4), which also picks up edits made outside moth.
+`$MOTH_CONFIG`, else `$XDG_CONFIG_HOME/moth/config.toml`, else `~/.config/moth/config.toml`. It is optional; every key has a default. A config file that can't be read, has unknown keys or bad values stops moth with an error naming the key. Env vars (`MOTH_DIR`, `MOTH_EDITOR`, `MOTH_OPENER`) override it.
+
+```toml
+notes_dir = "~/notes"     # default ~/.local/share/moth
+editor = "hx"             # default $VISUAL, $EDITOR, vi
+opener = "auto"           # auto, exec, rex-split, rex-float
+
+[rex]
+split = "right"           # right, left, above, below
+ratio = 50                # split pane size in percent, 1–99
+float = [0.15, 0.1, 0.7, 0.8]   # floating pane x, y, width, height as fractions of the window
+```
 
 ### Global keybindings
 
@@ -130,11 +148,11 @@ main.go
 internal/
   store/    # Note type, List/Load/Save/SaveIfUnchanged/Create/Delete, atomic writes (no UI code)
   todo/     # parse task lines; toggle/add/rename/move/delete/convert without touching the rest of the file
-  opener/   # editor lookup, Opener interface, ExecOpener; later RexOpener and others
+  opener/   # Opener interface, ExecOpener, RexOpener, choosing one (auto)
   markdown/ # classifies note lines (headings, lists, quotes, code blocks …) and splits inline markup into spans (no styling)
   ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering), markdown.go (styling), picker.go (note picker), changes.go (folder changes)
   watch/    # watches the notes folder and batches events into change signals (no UI code)
-  config/   # notes folder (MOTH_DIR); later the config file and keymap overrides
+  config/   # config file plus env vars: notes folder, editor, opener, Rex pane settings
 ```
 
 The main idea: `store` and `todo` have no UI code and are unit tested. The UI only translates key presses into these operations and draws the result.
@@ -162,20 +180,20 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 - [x] `<space>t` turns the current line into a todo
 - [x] Don't overwrite changes made on disk (reload instead)
 
-### 4. Navigation and polish
+### 4. Navigation and polish (done)
 - [x] Fuzzy note picker
 - [x] Markdown styling per line (instead of Glamour), with the cursor line raw
-- [ ] Config file (notes folder, editor, opener, keymap)
+- [x] Config file (notes folder, editor, opener, Rex pane settings); keymap overrides still open
 - [x] Watch the notes folder with fsnotify so outside edits show up live
 
 ### 5. Terminal integrations
-- [ ] `RexOpener`: split pane and floating pane
-- [ ] `auto` opener detection
+- [x] `RexOpener`: split pane and floating pane
+- [x] `auto` opener detection
 - [ ] Possibly tmux / zellij / kitty / wezterm openers
 
 ## Open questions
 
-- **Rex CLI:** the exact commands for split and floating panes, whether a split can be placed relative to `REX_BLOCK`, whether moth can be told when a pane closes, and whether an existing editor pane can be focused instead of opening a second one. To check, the sandbox must allow `~/Library/Application Support/com.superlogical.rex` and `~/Library/Application Support/rex`.
+- Keymap overrides in the config file?
 - Quick-capture mode (a one-line input that adds a todo without opening a note)?
 - Sidebar layout with a list of notes as an alternative to full screen plus the picker?
 - Picker: also search note text, and create a new note from the query when nothing matches?

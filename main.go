@@ -22,11 +22,11 @@ func main() {
 }
 
 func run() error {
-	dir, err := config.NotesDir()
+	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	s, err := store.Open(dir)
+	s, err := store.Open(cfg.NotesDir)
 	if err != nil {
 		return err
 	}
@@ -34,11 +34,23 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	o := opener.ExecOpener{Editor: opener.Editor()}
-	m := ui.New(s, o, notes)
+	choice := opener.Choose(opener.Settings{
+		Opener: cfg.Opener,
+		Rex: opener.RexOptions{
+			Editor: cfg.Editor,
+			Split:  cfg.Rex.Split,
+			Ratio:  cfg.Rex.Ratio,
+			Bounds: cfg.Rex.Float,
+			Dir:    cfg.NotesDir,
+		},
+	})
+	m := ui.New(s, choice.Opener, notes)
+	if choice.Note != "" {
+		m = m.WithError(choice.Note)
+	}
 
 	// Without a watcher moth still works; it just doesn't see outside edits live.
-	if w, err := watch.Start(dir); err != nil {
+	if w, err := watch.Start(cfg.NotesDir); err != nil {
 		m = m.WithError("Not watching notes folder: " + err.Error())
 	} else {
 		defer w.Close()

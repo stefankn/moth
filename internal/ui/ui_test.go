@@ -16,18 +16,24 @@ import (
 )
 
 // fakeOpener records what it was asked to open and "edits" the file by
-// writing write (if not nil) before reporting the editor as closed.
+// writing write (if not nil) before reporting the editor as closed. With
+// stayOpen it reports nothing, like a Rex pane still open; the test then
+// sends opener.EditorClosedMsg itself.
 type fakeOpener struct {
-	path  string
-	line  int
-	calls int
-	write *string
-	err   error
+	path     string
+	line     int
+	calls    int
+	write    *string
+	err      error
+	stayOpen bool
 }
 
 func (f *fakeOpener) Open(path string, line int) tea.Cmd {
 	f.path, f.line = path, line
 	f.calls++
+	if f.stayOpen {
+		return nil
+	}
 	return func() tea.Msg {
 		if f.write != nil {
 			if err := os.WriteFile(path, []byte(*f.write), 0o600); err != nil {

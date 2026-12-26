@@ -2,7 +2,6 @@
 package opener
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -21,17 +20,6 @@ type EditorClosedMsg struct {
 // The returned command sends an EditorClosedMsg when editing is done.
 type Opener interface {
 	Open(path string, line int) tea.Cmd
-}
-
-// Editor returns the editor command to use: the first of $MOTH_EDITOR,
-// $VISUAL and $EDITOR that is set, or "vi".
-func Editor() string {
-	for _, env := range []string{"MOTH_EDITOR", "VISUAL", "EDITOR"} {
-		if e := strings.TrimSpace(os.Getenv(env)); e != "" {
-			return e
-		}
-	}
-	return "vi"
 }
 
 // Args returns the arguments that open path at line in editor.

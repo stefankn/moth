@@ -8,26 +8,6 @@ import (
 	"testing"
 )
 
-func TestEditorLookupOrder(t *testing.T) {
-	tests := []struct {
-		moth, visual, editor, want string
-	}{
-		{"", "", "", "vi"},
-		{"", "", "nano", "nano"},
-		{"", "nvim", "nano", "nvim"},
-		{"hx", "nvim", "nano", "hx"},
-		{"  ", "", "nano", "nano"}, // blank counts as unset
-	}
-	for _, tt := range tests {
-		t.Setenv("MOTH_EDITOR", tt.moth)
-		t.Setenv("VISUAL", tt.visual)
-		t.Setenv("EDITOR", tt.editor)
-		if got := Editor(); got != tt.want {
-			t.Errorf("Editor() with %q/%q/%q = %q, want %q", tt.moth, tt.visual, tt.editor, got, tt.want)
-		}
-	}
-}
-
 func TestArgs(t *testing.T) {
 	tests := []struct {
 		editor string

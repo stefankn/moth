@@ -70,14 +70,20 @@ type Model struct {
 	message string // shown on the status row until the next key press
 	isError bool
 
-	editing string // ID of the note open in the editor
-	created bool   // the note being edited was just made with n
-	prevID  string // note to return to if a new note is left empty
+	editing map[string]editSession // notes open in an editor, by path
+	prevID  string                 // note to return to if a new note is left empty
+}
+
+// editSession is a note open in the external editor. With the exec opener
+// there is at most one; Rex panes let moth run on, so there can be several.
+type editSession struct {
+	id      string
+	created bool // made with n: discard it if it is left empty
 }
 
 // New returns a Model showing notes from s, edited with o.
 func New(s *store.Store, o opener.Opener, notes []store.Note) Model {
-	return Model{store: s, opener: o, notes: notes, now: time.Now}
+	return Model{store: s, opener: o, notes: notes, now: time.Now, editing: map[string]editSession{}}
 }
 
 func (m Model) Init() tea.Cmd { return m.waitForChange() }
@@ -197,7 +203,9 @@ func (m Model) editCurrent() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	n := m.notes[m.idx]
-	m.editing, m.created = n.ID, false
+	if _, open := m.editing[n.Path]; !open { // keep created if it is a new note
+		m.editing[n.Path] = editSession{id: n.ID}
+	}
 	return m, m.opener.Open(n.Path, m.cursor+1)
 }
 
@@ -208,31 +216,33 @@ func (m Model) newNote() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.prevID = m.currentID()
-	m.editing, m.created = n.ID, true
+	m.editing[n.Path] = editSession{id: n.ID, created: true}
 	m.reload(n.ID, 0)
 	return m, m.opener.Open(n.Path, 1)
 }
 
 func (m *Model) editorClosed(msg opener.EditorClosedMsg) {
-	id, created := m.editing, m.created
-	m.editing, m.created = "", false
+	ed, ok := m.editing[msg.Path]
+	delete(m.editing, msg.Path)
 
-	if created {
-		n, err := m.store.Load(id)
+	// Stay on the note being shown: with the exec opener that is the edited
+	// note, with a Rex pane the user may have moved on while editing.
+	show := m.currentID()
+	if ok && ed.created {
+		n, err := m.store.Load(ed.id)
 		if err == nil && strings.TrimSpace(n.Body) == "" {
-			if err := m.store.Delete(id); err != nil {
+			if err := m.store.Delete(ed.id); err != nil {
 				m.setError(err.Error())
 			}
-			m.reload(m.prevID, 0)
+			if show == ed.id {
+				show = m.prevID
+			}
 			if msg.Err == nil && !m.isError {
 				m.message = "Empty note discarded"
 			}
-		} else {
-			m.reload(id, 0)
 		}
-	} else {
-		m.reload(id, 0)
 	}
+	m.reload(show, 0)
 
 	if msg.Err != nil {
 		m.setError("editor: " + msg.Err.Error())
