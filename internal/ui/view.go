@@ -142,11 +142,71 @@ func (m Model) render() string {
 		}
 	}
 
-	out := strings.Join(append(m.joinSidebar(rows), m.statusLine()), "\n")
+	body := append(m.topRows(), m.joinSidebar(m.padNote(rows))...)
+	out := strings.Join(append(body, m.statusLine()), "\n")
 	if m.mode == modePicker {
 		out = m.overlayPicker(out)
 	}
 	return out
+}
+
+// minNoteText is the narrowest the note's text gets before padding shrinks.
+const minNoteText = 20
+
+// WithPadding sets the blank columns on each side of the note; any padding
+// also adds a blank row above the note and the sidebar.
+func (m Model) WithPadding(cols int) Model {
+	m.padding = max(0, cols)
+	m.rewrap()
+	return m
+}
+
+// notePad is the padding on each side of the note, reduced in narrow windows
+// so the text keeps at least minNoteText columns.
+func (m Model) notePad() int {
+	if m.padding <= 0 {
+		return 0
+	}
+	return max(0, min(m.padding, (m.noteArea()-minNoteText)/2))
+}
+
+// padTop is the number of blank rows above the note and the sidebar.
+func (m Model) padTop() int {
+	if m.padding > 0 && m.height >= 8 {
+		return 1
+	}
+	return 0
+}
+
+// padNote puts the side padding around each note row.
+func (m Model) padNote(rows []string) []string {
+	p := m.notePad()
+	if p == 0 {
+		return rows
+	}
+	side := strings.Repeat(" ", p)
+	for i, r := range rows {
+		rows[i] = side + padTo(r, m.noteWidth()) + side
+	}
+	return rows
+}
+
+// topRows are the blank rows above the body, with the sidebar border
+// continuing through them.
+func (m Model) topRows() []string {
+	rows := make([]string, m.padTop())
+	for i := range rows {
+		if !m.sidebarShown() {
+			continue
+		}
+		list := strings.Repeat(" ", m.sidebarWidth())
+		if m.sidebarRight {
+			rows[i] = strings.Repeat(" ", m.noteArea()) + m.st.border + list
+		} else {
+			rows[i] = list + m.st.border
+		}
+	}
+	return rows
 }
 
 func (m Model) renderLine(sl screenLine) string {

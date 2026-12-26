@@ -87,7 +87,10 @@ func (m Model) sidebarWidth() int {
 }
 
 // noteWidth is the width the note is wrapped to.
-func (m Model) noteWidth() int {
+func (m Model) noteWidth() int { return m.noteArea() - 2*m.notePad() }
+
+// noteArea is the width beside the sidebar: the note plus its padding.
+func (m Model) noteArea() int {
 	if w := m.sidebarWidth(); w > 0 {
 		return m.width - w - 1 // the border
 	}
@@ -321,7 +324,7 @@ func (m Model) joinSidebar(rows []string) []string {
 	side := m.renderSidebar(len(rows))
 	for i := range rows {
 		if m.sidebarRight {
-			rows[i] = padTo(rows[i], m.noteWidth()) + m.st.border + side[i]
+			rows[i] = padTo(rows[i], m.noteArea()) + m.st.border + side[i]
 		} else {
 			rows[i] = side[i] + m.st.border + rows[i]
 		}

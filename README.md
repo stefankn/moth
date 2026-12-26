@@ -104,6 +104,7 @@ opener = "auto"           # auto, exec, rex-split, rex-float
 layout = "sidebar"        # sidebar or full
 sidebar_preview = 2       # lines of each note shown in the sidebar, 0–5
 sidebar_position = "left" # left or right
+note_padding = 4          # blank columns on each side of the note (plus a blank top row), 0–8
 
 [rex]
 split = "right"           # right, left, above, below

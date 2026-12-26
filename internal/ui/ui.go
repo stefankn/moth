@@ -60,6 +60,7 @@ type Model struct {
 	sidebar      bool // show the notes list beside the note (when wide enough)
 	focusSidebar bool // keys go to the notes list
 	sidebarRight bool // the notes list is on the right of the note
+	padding      int  // blank columns on each side of the note (see notePad)
 	sideTop      int  // first note shown in the list
 	preview      int  // lines of each note shown under its title in the list
 
@@ -408,7 +409,9 @@ func (m *Model) moveCursor(delta int) {
 	m.rewrap() // the cursor line is drawn raw, which can change the wrapping
 }
 
-func (m Model) bodyHeight() int { return max(0, m.height-1) } // last row is the status line
+// bodyHeight is the rows for the note and the sidebar: all but the status
+// line and the top padding.
+func (m Model) bodyHeight() int { return max(0, m.height-1-m.padTop()) }
 
 // ensureVisible scrolls so that all screen lines of the cursor line are
 // visible (or at least its first one, if it is taller than the screen).

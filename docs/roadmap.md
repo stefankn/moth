@@ -100,6 +100,7 @@ opener = "auto"           # auto, exec, rex-split, rex-float
 layout = "sidebar"        # sidebar or full
 sidebar_preview = 2       # lines of each note shown under its title in the sidebar, 0–5
 sidebar_position = "left" # left or right
+note_padding = 4          # blank columns on each side of the note, 0–8; any padding adds a blank top row
 
 [rex]
 split = "right"           # right, left, above, below
@@ -156,6 +157,8 @@ A status line across the bottom shows the note title and position (e.g. `3/12`) 
 - **Full** (`layout = "full"`): one note full screen, as in Antinote.
 
 `<space>s` toggles the sidebar while moth runs (not saved).
+
+The note has `note_padding` blank columns on each side (default 4), shrinking in narrow windows so the text keeps at least 20 columns. Any padding also adds a blank row above the note and the list (in windows of 8 rows or more).
 
 The notes list shows each note's title (cut off with `…`), its todo progress (`1/3`) when it has todos, and its age, in the same order as everywhere else (last modified first). Under the title come the note's first `sidebar_preview` lines (default 2) in faint text, lined up with the title, and a subtle `─` separator between notes (only with previews on):
 - the lines after the title, skipping blank lines, rules and code fences; cut off with `…`, never wrapped

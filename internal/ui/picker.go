@@ -150,7 +150,7 @@ func (m Model) pickerRows() int {
 func (m Model) overlayPicker(base string) string {
 	box := m.renderPicker()
 	x := max(0, (m.width-lipgloss.Width(box))/2)
-	y := max(0, (m.bodyHeight()-lipgloss.Height(box))/2)
+	y := m.padTop() + max(0, (m.bodyHeight()-lipgloss.Height(box))/2)
 	return lipgloss.NewCompositor(
 		lipgloss.NewLayer(base),
 		lipgloss.NewLayer(box).X(x).Y(y).Z(1),
