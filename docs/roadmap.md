@@ -236,6 +236,13 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 - [x] `auto` opener detection
 - [ ] Possibly tmux / zellij / kitty / wezterm openers
 
+### 6. Releases (done)
+- [x] `moth --version`, set by GoReleaser through ldflags, with Go's build info as a fallback
+- [x] `just release X.Y.Z` tags and pushes; a GitHub Actions workflow runs GoReleaser
+- [x] macOS only (arm64 and amd64), signed and notarized, installed with `brew install stefankn/tap/moth` (a cask, no formula)
+- [x] MIT license
+- [ ] First release, 0.1.0 (needs the tap token and signing secrets on the repo)
+
 ## Open questions
 
 - Keymap overrides in the config file?

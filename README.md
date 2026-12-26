@@ -36,7 +36,13 @@ moth keeps your notes as plain markdown files in one folder and gets you between
 
 ## Install
 
-With Go 1.27 or newer:
+With [Homebrew](https://brew.sh) on macOS:
+
+```sh
+brew install stefankn/tap/moth
+```
+
+The [releases](https://github.com/stefankn/moth/releases) also have signed macOS binaries for Apple silicon and Intel. With Go 1.27 or newer:
 
 ```sh
 go install github.com/stefankn/moth@latest
@@ -162,6 +168,8 @@ The [justfile](justfile) has the common commands:
 just demo     # run moth against a scratch folder with sample notes
 just check    # gofmt, go vet and all tests: run before committing
 just test-one TestMoveItem
+just release-check   # build a release snapshot into dist/ (publishes nothing)
+just release 0.1.0   # tag v0.1.0 and push it; GitHub Actions publishes the release
 ```
 
 Plans, decisions and milestones live in [docs/roadmap.md](docs/roadmap.md).

@@ -1,0 +1,49 @@
+name: Release
+
+# Pushing a v* tag (see `just release`) builds moth, publishes a GitHub
+# release and updates the cask in github.com/stefankn/homebrew-tap.
+#
+# Repository secrets this needs (Settings → Secrets and variables → Actions):
+# - HOMEBREW_TAP_GITHUB_TOKEN: fine-grained token with Contents: read and
+#   write on stefankn/homebrew-tap (the one runway uses works if it covers it).
+# - MACOS_SIGN_P12: the Developer ID Application certificate and its key,
+#   exported as .p12 and base64-encoded.
+# - MACOS_SIGN_PASSWORD: the password of that .p12.
+# - MACOS_NOTARY_ISSUER_ID, MACOS_NOTARY_KEY_ID: from the App Store Connect
+#   API key (Users and Access → Integrations → App Store Connect API).
+# - MACOS_NOTARY_KEY: that API key's .p8 file, base64-encoded.
+# Without MACOS_SIGN_P12 the release still runs, but the binary is unsigned.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # GoReleaser needs the previous tags for the changelog
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Unit tests
+        run: go test -race ./...
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}

@@ -4,6 +4,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -14,7 +15,27 @@ import (
 	"github.com/stefankn/moth/internal/watch"
 )
 
+// Set at release time by GoReleaser via -ldflags "-X main.version=… -X main.commit=… -X main.date=…".
+var (
+	version = "dev"
+	commit  = "none"
+	date    = "unknown"
+)
+
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "-v", "--version", "version":
+			fmt.Println(versionString(version, commit, date, buildInfo()))
+			return
+		case "-h", "--help", "help":
+			fmt.Println("usage: moth [--version]")
+			return
+		default:
+			fmt.Fprintf(os.Stderr, "moth: unknown argument %q\nusage: moth [--version]\n", os.Args[1])
+			os.Exit(2)
+		}
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "moth:", err)
 		os.Exit(1)
@@ -64,4 +85,29 @@ func run() error {
 
 	_, err = tea.NewProgram(m).Run()
 	return err
+}
+
+func buildInfo() *debug.BuildInfo {
+	info, _ := debug.ReadBuildInfo()
+	return info
+}
+
+// versionString formats the version for `moth --version`. Values left at their
+// defaults (no ldflags, e.g. `go install` or `go build`) are filled in from the
+// module version and VCS stamp Go embeds in the binary, when there are any.
+func versionString(version, commit, date string, info *debug.BuildInfo) string {
+	if info != nil {
+		if version == "dev" && info.Main.Version != "" && info.Main.Version != "(devel)" {
+			version = info.Main.Version
+		}
+		for _, s := range info.Settings {
+			switch {
+			case s.Key == "vcs.revision" && commit == "none" && s.Value != "":
+				commit = s.Value[:min(len(s.Value), 7)]
+			case s.Key == "vcs.time" && date == "unknown" && s.Value != "":
+				date = s.Value
+			}
+		}
+	}
+	return fmt.Sprintf("moth %s (%s, %s)", version, commit, date)
 }

@@ -6,7 +6,11 @@ moth is a terminal (TUI) app for markdown notes and todo lists, written in Go wi
 
 ## Commands
 
-The `justfile` wraps the common commands. Run `just` to list them; `just check` (gofmt check, vet, tests) is the one to run before committing, and `just demo` runs moth against a scratch folder with sample notes. The underlying commands:
+The `justfile` wraps the common commands. Run `just` to list them; `just check` (gofmt check, vet, tests) is the one to run before committing, and `just demo` runs moth against a scratch folder with sample notes. `just ci` adds `go mod tidy -diff` and the race detector, as the CI workflow does.
+
+Releases: `just release X.Y.Z` checks the repo is a clean, pushed `main`, runs `just ci`, asks, then pushes a `vX.Y.Z` tag. `.github/workflows/release.yml` then runs GoReleaser (`.goreleaser.yaml`): macOS arm64 and amd64 builds, signed and notarized when the `MACOS_*` secrets are set, a GitHub release, and the `moth` cask in `stefankn/homebrew-tap`. `just release-check` builds a snapshot into `dist/` without publishing. The version is set with `-ldflags -X main.version/commit/date` (`moth --version`); without ldflags, `versionString` falls back to Go's embedded build info.
+
+The underlying commands:
 
 ```sh
 go run .                                   # run against ~/.local/share/moth
