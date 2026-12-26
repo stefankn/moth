@@ -58,6 +58,7 @@ type Model struct {
 	sidebar      bool // show the notes list beside the note (when wide enough)
 	focusSidebar bool // keys go to the notes list
 	sideTop      int  // first note shown in the list
+	preview      int  // lines of each note shown under its title in the list
 
 	now func() time.Time // replaceable in tests
 

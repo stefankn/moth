@@ -41,6 +41,7 @@ func TestDefaults(t *testing.T) {
 		Editor:   "vi",
 		Opener:   "auto",
 		Layout:   "sidebar",
+		Preview:  2,
 		Rex:      Rex{Split: "right", Ratio: 50, Float: [4]float64{0.15, 0.1, 0.7, 0.8}},
 	}
 	if cfg != want {
@@ -74,6 +75,7 @@ notes_dir = "~/notes"
 editor = "hx"
 opener = "rex-split"
 layout = "full"
+sidebar_preview = 0
 
 [rex]
 split = "below"
@@ -89,6 +91,7 @@ float = [0.2, 0.2, 0.6, 0.6]
 		Editor:   "hx",
 		Opener:   "rex-split",
 		Layout:   "full",
+		Preview:  0,
 		Rex:      Rex{Split: "below", Ratio: 30, Float: [4]float64{0.2, 0.2, 0.6, 0.6}},
 		File:     path,
 	}
@@ -170,6 +173,8 @@ func TestBadConfig(t *testing.T) {
 		{"[rex]\nsize = 3\n", "unknown setting rex.size"},
 		{"opener = \"tmux\"\n", "opener"},
 		{"layout = \"split\"\n", "layout"},
+		{"sidebar_preview = -1\n", "sidebar_preview"},
+		{"sidebar_preview = 6\n", "sidebar_preview"},
 		{"notes_dir = \"\"\n", "notes_dir"},
 		{"[rex]\nsplit = \"up\"\n", "rex.split"},
 		{"[rex]\nratio = 0\n", "rex.ratio"},

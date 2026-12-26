@@ -98,6 +98,7 @@ notes_dir = "~/notes"     # default ~/.local/share/moth
 editor = "hx"             # default $VISUAL, $EDITOR, vi
 opener = "auto"           # auto, exec, rex-split, rex-float
 layout = "sidebar"        # sidebar or full
+sidebar_preview = 2       # lines of each note shown under its title in the sidebar, 0–5
 
 [rex]
 split = "right"           # right, left, above, below
@@ -141,7 +142,12 @@ A status line across the bottom shows the note title and position (e.g. `3/12`) 
 
 `<space>s` toggles the sidebar while moth runs (not saved).
 
-The notes list shows each note's title (cut off with `…`), its todo progress (`1/3`) when it has todos, and its age, in the same order as everywhere else (last modified first). The current note is bold, and highlighted while the list has focus. The list scrolls to keep it in view and follows changes on disk.
+The notes list shows each note's title (cut off with `…`), its todo progress (`1/3`) when it has todos, and its age, in the same order as everywhere else (last modified first). Under the title come the note's first `sidebar_preview` lines (default 2) in faint text, lined up with the title, and a subtle `─` separator between notes (only with previews on):
+- the lines after the title, skipping blank lines, rules and code fences; cut off with `…`, never wrapped
+- as plain text: markdown markers hidden, bullets as `•`, quotes as `│`, todos as `☐`/`☑`, nested items not indented, code lines as written
+- every entry has the same height (a short note leaves its rows empty), and if the window is too short for one whole entry, only titles are shown, without separators
+
+The current note is bold, and its whole entry is highlighted while the list has focus. The list scrolls a whole entry at a time to keep it in view and follows changes on disk.
 
 Focus is on the note or on the list:
 
