@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-labelledby="title">
+  <title id="title">moth</title>
+  <defs>
+    <linearGradient id="fore" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c3b4ff"/>
+      <stop offset="1" stop-color="#7a6af5"/>
+    </linearGradient>
+    <linearGradient id="hind" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7d6df2"/>
+      <stop offset="1" stop-color="#4f43c9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- terminal window -->
+  <rect x="4" y="4" width="152" height="152" rx="24" fill="#1d1e2c"/>
+  <rect x="4.5" y="4.5" width="151" height="151" rx="23.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+  <circle cx="24" cy="22" r="4" fill="#ff6b6b"/>
+  <circle cx="37" cy="22" r="4" fill="#ffc35c"/>
+  <circle cx="50" cy="22" r="4" fill="#5fd38d"/>
+
+  <g transform="translate(0 6)">
+    <!-- feathery antennae; the right one mirrors the left -->
+    <g id="antenna" fill="none" stroke="#f5c26b" stroke-linecap="round">
+      <path d="M77 64 C74 54 68 46 58 42" stroke-width="2.2"/>
+      <path d="M74.5 56 l-5 1.5 M74.5 56 l-1 -5 M71 50.5 l-5 1 M71 50.5 l-0.5 -5 M66 46 l-4.5 1 M66 46 l0 -4.5 M61.5 43.5 l-3.5 1" stroke-width="1.4" stroke-opacity="0.85"/>
+    </g>
+    <use href="#antenna" transform="translate(160 0) scale(-1 1)"/>
+
+    <!-- wings: broad triangular forewings over rounded hindwings -->
+    <g id="wings">
+      <path d="M75 92 C62 96 44 104 42 116 C41 126 58 126 75 106 Z" fill="url(#hind)"/>
+      <path d="M75 68 C58 62 36 54 22 56 C14 57 13 66 18 72 C30 84 52 92 75 94 Z" fill="url(#fore)"/>
+    </g>
+    <use href="#wings" transform="translate(160 0) scale(-1 1)"/>
+
+    <!-- left wing: a todo list -->
+    <g stroke="#ffffff" stroke-linecap="round" fill="none">
+      <rect x="29" y="61" width="7" height="7" rx="1.5" stroke-width="1.8" stroke-opacity="0.9"/>
+      <path d="M42 64.5 H64" stroke-width="2.4" stroke-opacity="0.75"/>
+      <rect x="37" y="74" width="7" height="7" rx="1.5" stroke-width="1.8" stroke-opacity="0.9"/>
+      <path d="M38.5 77.5 l2 2 l3.5 -4" stroke-width="1.6"/>
+      <path d="M50 77.5 H68" stroke-width="2.4" stroke-opacity="0.45"/>
+    </g>
+
+    <!-- right wing: note text -->
+    <g stroke="#ffffff" stroke-linecap="round" stroke-width="2.4">
+      <path d="M93 64.5 H128" stroke-opacity="0.85"/>
+      <path d="M93 72 H122" stroke-opacity="0.55"/>
+      <path d="M93 79.5 H112" stroke-opacity="0.55"/>
+    </g>
+
+    <!-- body: a block cursor with a fuzzy head -->
+    <circle cx="80" cy="67" r="7" fill="#ffd98f"/>
+    <rect x="74" y="70" width="12" height="44" rx="4" fill="#f5c26b"/>
+    <g stroke="#d9a24a" stroke-width="1.5" stroke-linecap="round">
+      <path d="M76 84 H84"/>
+      <path d="M76 92 H84"/>
+      <path d="M76 100 H84"/>
+    </g>
+  </g>
+</svg>
