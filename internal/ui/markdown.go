@@ -41,7 +41,7 @@ func (m *Model) styledLines(i int, ln markdown.Line) []screenLine {
 	case markdown.Quote:
 		return m.wrapStyled(i, indent+markStyle.Render("│")+" ", renderSpans(ln.Text, quoteStyle), false)
 	case markdown.Rule:
-		return []screenLine{{src: i, text: markStyle.Render(strings.Repeat("─", m.width))}}
+		return []screenLine{{src: i, text: markStyle.Render(strings.Repeat("─", m.noteWidth()))}}
 	case markdown.Fence:
 		return m.wrapPlain(i, expandTabs(ln.Text), markStyle)
 	case markdown.CodeBlock:
@@ -72,7 +72,7 @@ func (m *Model) wrapStyled(i int, prefix, text string, item bool) []screenLine {
 	pw := lipgloss.Width(prefix)
 	pad := strings.Repeat(" ", pw)
 	var out []screenLine
-	for k, part := range strings.Split(lipgloss.Wrap(text, max(1, m.width-pw), ""), "\n") {
+	for k, part := range strings.Split(lipgloss.Wrap(text, max(1, m.noteWidth()-pw), ""), "\n") {
 		p := prefix
 		if k > 0 {
 			p = pad
@@ -85,7 +85,7 @@ func (m *Model) wrapStyled(i int, prefix, text string, item bool) []screenLine {
 // wrapPlain wraps text as it is (no inline markup) and styles each part.
 func (m *Model) wrapPlain(i int, text string, style lipgloss.Style) []screenLine {
 	var out []screenLine
-	for part := range strings.SplitSeq(lipgloss.Wrap(text, m.width, ""), "\n") {
+	for part := range strings.SplitSeq(lipgloss.Wrap(text, m.noteWidth(), ""), "\n") {
 		out = append(out, screenLine{src: i, text: style.Render(part)})
 	}
 	return out

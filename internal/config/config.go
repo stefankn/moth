@@ -22,6 +22,7 @@ type Config struct {
 	NotesDir string
 	Editor   string
 	Opener   string // one of Openers
+	Layout   string // "sidebar" (notes list beside the note) or "full"
 	Rex      Rex
 	File     string // the config file that was read, "" if none
 }
@@ -38,6 +39,7 @@ type file struct {
 	NotesDir *string `toml:"notes_dir"`
 	Editor   *string `toml:"editor"`
 	Opener   *string `toml:"opener"`
+	Layout   *string `toml:"layout"`
 	Rex      struct {
 		Split *string    `toml:"split"`
 		Ratio *int       `toml:"ratio"`
@@ -54,6 +56,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		NotesDir: filepath.Join(home, ".local", "share", "moth"),
 		Opener:   "auto",
+		Layout:   "sidebar",
 		Rex:      Rex{Split: "right", Ratio: 50, Float: [4]float64{0.15, 0.1, 0.7, 0.8}},
 	}
 
@@ -125,6 +128,12 @@ func (cfg *Config) apply(data []byte, home string) error {
 			return fmt.Errorf("opener: %w", err)
 		}
 		cfg.Opener = *f.Opener
+	}
+	if l := f.Layout; l != nil {
+		if *l != "sidebar" && *l != "full" {
+			return fmt.Errorf("layout: %q is not sidebar or full", *l)
+		}
+		cfg.Layout = *l
 	}
 	if s := f.Rex.Split; s != nil {
 		switch *s {

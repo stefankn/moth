@@ -97,6 +97,7 @@ type Opener interface {
 notes_dir = "~/notes"     # default ~/.local/share/moth
 editor = "hx"             # default $VISUAL, $EDITOR, vi
 opener = "auto"           # auto, exec, rex-split, rex-float
+layout = "sidebar"        # sidebar or full
 
 [rex]
 split = "right"           # right, left, above, below
@@ -117,6 +118,8 @@ float = [0.15, 0.1, 0.7, 0.8]   # floating pane x, y, width, height as fractions
 | `gt` / `gT`, `<space>n` | alternatives for switching / new note | maybe |
 | `<space><space>` / `<space>f` | fuzzy note picker (see below) | done |
 | `<space>t` | turn the current line into a todo | done |
+| `<space>s` | toggle the notes sidebar | done |
+| `ctrl+h` / `ctrl+l` | focus the notes sidebar / the note | done |
 | `<space>t` in a visual selection | turn several lines into todos | maybe |
 
 ### Command line
@@ -131,7 +134,25 @@ float = [0.15, 0.1, 0.7, 0.8]   # floating pane x, y, width, height as fractions
 
 ### Layout
 
-One note full screen (as in Antinote), with a status line showing the note title and position (e.g. `3/12`) and key hints.
+A status line across the bottom shows the note title and position (e.g. `3/12`) and key hints. Above it, either:
+
+- **Sidebar** (`layout = "sidebar"`, the default): the notes list on the left, a `│` border, the note on the right. The list takes a quarter of the window, kept between 20 and 36 columns, and hides itself in windows narrower than 70 columns.
+- **Full** (`layout = "full"`): one note full screen, as in Antinote.
+
+`<space>s` toggles the sidebar while moth runs (not saved).
+
+The notes list shows each note's title (cut off with `…`), its todo progress (`1/3`) when it has todos, and its age, in the same order as everywhere else (last modified first). The current note is bold, and highlighted while the list has focus. The list scrolls to keep it in view and follows changes on disk.
+
+Focus is on the note or on the list:
+
+| Key | Action |
+|---|---|
+| `ctrl+h` | focus the notes list |
+| `ctrl+l`, and in the list `enter` / `l` / `esc` | focus the note |
+| `j` / `k`, `g` / `G` (list) | select a note; the note side shows it straight away |
+| `n`, `e`, `dd` (list) | new note, edit the selected note, delete it (y/n) |
+
+`]n`/`[n`, the picker, `:` and `q` work with either focus. Todo keys only work with the note focused. While the list has focus the note is fully styled, with no raw cursor line.
 
 ### Note picker
 
@@ -150,9 +171,9 @@ internal/
   todo/     # parse task lines; toggle/add/rename/move/delete/convert without touching the rest of the file
   opener/   # Opener interface, ExecOpener, RexOpener, choosing one (auto)
   markdown/ # classifies note lines (headings, lists, quotes, code blocks …) and splits inline markup into spans (no styling)
-  ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering), markdown.go (styling), picker.go (note picker), changes.go (folder changes)
+  ui/       # Bubble Tea app: ui.go (model, keys), todos.go (todo actions, input), view.go (wrapping, rendering), markdown.go (styling), picker.go (note picker), sidebar.go (notes list), changes.go (folder changes)
   watch/    # watches the notes folder and batches events into change signals (no UI code)
-  config/   # config file plus env vars: notes folder, editor, opener, Rex pane settings
+  config/   # config file plus env vars: notes folder, editor, opener, layout, Rex pane settings
 ```
 
 The main idea: `store` and `todo` have no UI code and are unit tested. The UI only translates key presses into these operations and draws the result.
@@ -195,6 +216,5 @@ The main idea: `store` and `todo` have no UI code and are unit tested. The UI on
 
 - Keymap overrides in the config file?
 - Quick-capture mode (a one-line input that adds a todo without opening a note)?
-- Sidebar layout with a list of notes as an alternative to full screen plus the picker?
 - Picker: also search note text, and create a new note from the query when nothing matches?
 - Antinote-style trigger keywords (e.g. a first line of `todo` turns the note into a list)?

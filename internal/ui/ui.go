@@ -55,6 +55,10 @@ type Model struct {
 
 	picker picker
 
+	sidebar      bool // show the notes list beside the note (when wide enough)
+	focusSidebar bool // keys go to the notes list
+	sideTop      int  // first note shown in the list
+
 	now func() time.Time // replaceable in tests
 
 	changes   <-chan struct{} // notes folder changed (nil: not watching)
@@ -145,14 +149,24 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.switchNote(1)
 		case "[ n":
 			m.switchNote(-1)
+		case "space space", "space f":
+			return m.openPicker()
+		case "space s":
+			m.toggleSidebar()
 		case "d d":
+			if m.sidebarFocused() {
+				return m.askDelete()
+			}
 			m.deleteItem()
+		}
+		if m.sidebarFocused() { // the rest act on the note's lines
+			return m, nil
+		}
+		switch seq {
 		case "c c":
 			return m.startRename()
 		case "space t":
 			return m.convertLine()
-		case "space space", "space f":
-			return m.openPicker()
 		}
 		return m, nil
 	}
@@ -160,6 +174,24 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if prefixKeys[key] {
 		m.pending = key
 		return m, nil
+	}
+
+	switch key {
+	case "ctrl+h":
+		if m.sidebarShown() && !m.focusSidebar {
+			m.focusSidebar = true
+			m.rewrap() // the cursor line is not drawn raw while the list has focus
+		}
+		return m, nil
+	case "ctrl+l":
+		if m.focusSidebar {
+			m.focusSidebar = false
+			m.rewrap()
+		}
+		return m, nil
+	}
+	if m.sidebarFocused() {
+		return m.sidebarKey(key)
 	}
 
 	switch key {
@@ -280,13 +312,19 @@ func (m Model) runCommand(cmd string) (tea.Model, tea.Cmd) {
 	case "new":
 		return m.newNote()
 	case "delete", "del":
-		if len(m.notes) == 0 {
-			m.setError("No note to delete")
-		} else {
-			m.mode = modeConfirmDelete
-		}
+		return m.askDelete()
 	default:
 		m.setError("Unknown command: " + cmd)
+	}
+	return m, nil
+}
+
+// askDelete asks for a y/n confirmation before deleting the current note.
+func (m Model) askDelete() (tea.Model, tea.Cmd) {
+	if len(m.notes) == 0 {
+		m.setError("No note to delete")
+	} else {
+		m.mode = modeConfirmDelete
 	}
 	return m, nil
 }

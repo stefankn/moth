@@ -47,9 +47,11 @@ func (m *Model) rewrap() {
 		m.src = todo.Lines(m.notes[m.idx].Body)
 	}
 	m.cursor = max(0, min(m.cursor, len(m.src)-1))
+	m.keepSidebarVisible()
 	if m.width <= 0 {
 		return
 	}
+	width := m.noteWidth()
 
 	adding := m.mode == modeInput && m.inputKind != inputRename
 	addRow := func() {
@@ -58,7 +60,7 @@ func (m *Model) rewrap() {
 			prefix = expandTabs(it.Indent) + prefix
 		}
 		m.screen = append(m.screen, screenLine{src: -1, prefix: prefix, item: true, input: true})
-		m.input.SetWidth(max(1, m.width-lipgloss.Width(prefix)-1))
+		m.input.SetWidth(max(1, width-lipgloss.Width(prefix)-1))
 	}
 
 	parsed := markdown.Parse(m.src)
@@ -73,7 +75,7 @@ func (m *Model) rewrap() {
 				m.screen = append(m.screen, m.styledLines(i, ln)...)
 				continue
 			}
-			for part := range strings.SplitSeq(lipgloss.Wrap(expandTabs(line), m.width, ""), "\n") {
+			for part := range strings.SplitSeq(lipgloss.Wrap(expandTabs(line), width, ""), "\n") {
 				m.screen = append(m.screen, screenLine{src: i, text: part})
 			}
 			continue
@@ -87,7 +89,7 @@ func (m *Model) rewrap() {
 		prefix := expandTabs(it.Indent) + box + " "
 		if m.mode == modeInput && m.inputKind == inputRename && m.inputAt == i {
 			m.screen = append(m.screen, screenLine{src: i, prefix: prefix, item: true, input: true})
-			m.input.SetWidth(max(1, m.width-lipgloss.Width(prefix)-1))
+			m.input.SetWidth(max(1, width-lipgloss.Width(prefix)-1))
 			continue
 		}
 		if !raw {
@@ -95,7 +97,7 @@ func (m *Model) rewrap() {
 			continue
 		}
 		pad := strings.Repeat(" ", lipgloss.Width(prefix))
-		textWidth := max(1, m.width-len(pad))
+		textWidth := max(1, width-len(pad))
 		parts := strings.Split(lipgloss.Wrap(expandTabs(it.Text), textWidth, ""), "\n")
 		for k, part := range parts {
 			p := prefix
@@ -114,8 +116,11 @@ func (m *Model) rewrap() {
 func expandTabs(s string) string { return strings.ReplaceAll(s, "\t", strings.Repeat(" ", tabWidth)) }
 
 // showsRaw reports whether line i is drawn as its plain markdown source: the
-// highlighted cursor line is, so you see what e will open.
-func (m Model) showsRaw(i int) bool { return i == m.cursor && m.mode != modeInput }
+// highlighted cursor line is, so you see what e will open. While the notes
+// list has focus the note has no cursor line and is fully styled.
+func (m Model) showsRaw(i int) bool {
+	return i == m.cursor && m.mode != modeInput && !m.sidebarFocused()
+}
 
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
@@ -132,7 +137,8 @@ func (m Model) render() string {
 	if len(m.notes) == 0 {
 		if len(rows) > 0 {
 			msg := fmt.Sprintf("No notes yet in %s, press n to create one", m.store.Dir)
-			rows[len(rows)/2] = lipgloss.PlaceHorizontal(m.width, lipgloss.Center, ansi.Truncate(msg, m.width, "…"))
+			w := m.noteWidth()
+			rows[len(rows)/2] = lipgloss.PlaceHorizontal(w, lipgloss.Center, ansi.Truncate(msg, w, "…"))
 		}
 	} else {
 		for i := range rows {
@@ -143,7 +149,7 @@ func (m Model) render() string {
 		}
 	}
 
-	out := strings.Join(append(rows, m.statusLine()), "\n")
+	out := strings.Join(append(m.joinSidebar(rows), m.statusLine()), "\n")
 	if m.mode == modePicker {
 		out = m.overlayPicker(out)
 	}
@@ -168,7 +174,7 @@ func (m Model) renderLine(sl screenLine) string {
 	}
 
 	out := prefixStyle.Render(sl.prefix) + textStyle.Render(sl.text)
-	if pad := m.width - lipgloss.Width(sl.prefix+sl.text); pad > 0 {
+	if pad := m.noteWidth() - lipgloss.Width(sl.prefix+sl.text); pad > 0 {
 		out += base.Render(strings.Repeat(" ", pad))
 	}
 	return out
@@ -201,6 +207,10 @@ func (m Model) statusLine() string {
 	case modeInput:
 		hints = hintsEdit
 	default:
+		if m.sidebarFocused() {
+			hints = hintsSidebar
+			break
+		}
 		if _, ok := m.currentItem(); ok {
 			hints = hintsItem
 		}

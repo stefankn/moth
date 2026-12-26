@@ -44,7 +44,7 @@ func run() error {
 			Dir:    cfg.NotesDir,
 		},
 	})
-	m := ui.New(s, choice.Opener, notes)
+	m := ui.New(s, choice.Opener, notes).WithSidebar(cfg.Layout == "sidebar")
 	if choice.Note != "" {
 		m = m.WithError(choice.Note)
 	}

@@ -40,6 +40,7 @@ func TestDefaults(t *testing.T) {
 		NotesDir: filepath.Join(home, ".local", "share", "moth"),
 		Editor:   "vi",
 		Opener:   "auto",
+		Layout:   "sidebar",
 		Rex:      Rex{Split: "right", Ratio: 50, Float: [4]float64{0.15, 0.1, 0.7, 0.8}},
 	}
 	if cfg != want {
@@ -72,6 +73,7 @@ func TestConfigFile(t *testing.T) {
 notes_dir = "~/notes"
 editor = "hx"
 opener = "rex-split"
+layout = "full"
 
 [rex]
 split = "below"
@@ -86,6 +88,7 @@ float = [0.2, 0.2, 0.6, 0.6]
 		NotesDir: filepath.Join(home, "notes"),
 		Editor:   "hx",
 		Opener:   "rex-split",
+		Layout:   "full",
 		Rex:      Rex{Split: "below", Ratio: 30, Float: [4]float64{0.2, 0.2, 0.6, 0.6}},
 		File:     path,
 	}
@@ -166,6 +169,7 @@ func TestBadConfig(t *testing.T) {
 		{"colour = \"red\"\n", "unknown setting colour"},
 		{"[rex]\nsize = 3\n", "unknown setting rex.size"},
 		{"opener = \"tmux\"\n", "opener"},
+		{"layout = \"split\"\n", "layout"},
 		{"notes_dir = \"\"\n", "notes_dir"},
 		{"[rex]\nsplit = \"up\"\n", "rex.split"},
 		{"[rex]\nratio = 0\n", "rex.ratio"},
