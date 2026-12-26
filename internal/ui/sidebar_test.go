@@ -221,3 +221,43 @@ func TestSidebarFollowsChanges(t *testing.T) {
 		t.Errorf("row 0 = %q, want the new note first", rows[0])
 	}
 }
+
+func TestSidebarOnTheRight(t *testing.T) {
+	m, _ := sidebarModel(t, 80, 5, "A\n- [ ] one", "B") // listed B, A
+	m = m.WithSidebarRight(true)
+	rows := screenRows(m)
+	for i, r := range rows[:4] {
+		border := strings.Index(r, "│")
+		if border < 0 || lipgloss.Width(r[:border]) != m.noteWidth() {
+			t.Errorf("row %d: border not after the note (%d columns): %q", i, m.noteWidth(), r)
+		}
+	}
+	if !strings.HasPrefix(rows[0], "B") || !strings.Contains(rows[0], "│ B ") {
+		t.Errorf("row 0 = %q, want the note on the left and the list on the right", rows[0])
+	}
+
+	// The focus keys follow the side: ctrl+l to the list, ctrl+h or h back.
+	m, _ = press(t, m, "ctrl+h")
+	if m.sidebarFocused() {
+		t.Error("ctrl+h focused the list on the right")
+	}
+	m, _ = press(t, m, "ctrl+l")
+	if !m.sidebarFocused() {
+		t.Fatal("ctrl+l didn't focus the list on the right")
+	}
+	if !strings.Contains(m.statusLine(), "ctrl+h note") {
+		t.Errorf("hints %q, want ctrl+h to go back", ansi.Strip(m.statusLine()))
+	}
+	m, _ = press(t, m, "l") // not the way back on this side
+	if !m.sidebarFocused() {
+		t.Error("l left the list on the right")
+	}
+	m, _ = press(t, m, "h")
+	if m.sidebarFocused() {
+		t.Error("h didn't return to the note")
+	}
+	m, _ = press(t, m, "ctrl+l", "ctrl+h")
+	if m.sidebarFocused() {
+		t.Error("ctrl+h didn't return to the note")
+	}
+}

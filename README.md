@@ -64,7 +64,7 @@ Then run `moth`. Notes are stored in `~/.local/share/moth` unless you configure 
 | `e` | edit the note in your editor, at the cursor line |
 | `n` | new note |
 | `<space>s` | show or hide the sidebar |
-| `ctrl+h` / `ctrl+l` | focus the sidebar / the note |
+| `ctrl+h` / `ctrl+l` | focus the sidebar / the note (swapped when the sidebar is on the right) |
 | `:` | command line: `:new`, `:delete`, `:q` |
 | `q` | quit |
 
@@ -86,7 +86,7 @@ Todos use the GitHub task syntax, `- [ ] task` and `- [x] done`, shown as `☐` 
 | Key | Action |
 |---|---|
 | `j` / `k`, `g` / `G` | select a note (it shows on the right straight away) |
-| `enter`, `l`, `esc` | back to the note |
+| `enter`, `esc`, `l` (`h` when the sidebar is on the right) | back to the note |
 | `n`, `e`, `dd` | new note, edit, delete the selected note |
 
 ### In the picker
@@ -103,6 +103,7 @@ editor = "hx"             # default $VISUAL, then $EDITOR, then vi
 opener = "auto"           # auto, exec, rex-split, rex-float
 layout = "sidebar"        # sidebar or full
 sidebar_preview = 2       # lines of each note shown in the sidebar, 0–5
+sidebar_position = "left" # left or right
 
 [rex]
 split = "right"           # right, left, above, below

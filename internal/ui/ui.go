@@ -59,6 +59,7 @@ type Model struct {
 
 	sidebar      bool // show the notes list beside the note (when wide enough)
 	focusSidebar bool // keys go to the notes list
+	sidebarRight bool // the notes list is on the right of the note
 	sideTop      int  // first note shown in the list
 	preview      int  // lines of each note shown under its title in the list
 
@@ -179,14 +180,15 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	toList, toNote, _ := m.focusKeys()
 	switch key {
-	case "ctrl+h":
+	case toList:
 		if m.sidebarShown() && !m.focusSidebar {
 			m.focusSidebar = true
 			m.rewrap() // the cursor line is not drawn raw while the list has focus
 		}
 		return m, nil
-	case "ctrl+l":
+	case toNote:
 		if m.focusSidebar {
 			m.focusSidebar = false
 			m.rewrap()

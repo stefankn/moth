@@ -42,6 +42,7 @@ func TestDefaults(t *testing.T) {
 		Opener:   "auto",
 		Layout:   "sidebar",
 		Preview:  2,
+		Position: "left",
 		Rex:      Rex{Split: "right", Ratio: 50, Float: [4]float64{0.15, 0.1, 0.7, 0.8}},
 	}
 	if cfg != want {
@@ -76,6 +77,7 @@ editor = "hx"
 opener = "rex-split"
 layout = "full"
 sidebar_preview = 0
+sidebar_position = "right"
 
 [rex]
 split = "below"
@@ -92,6 +94,7 @@ float = [0.2, 0.2, 0.6, 0.6]
 		Opener:   "rex-split",
 		Layout:   "full",
 		Preview:  0,
+		Position: "right",
 		Rex:      Rex{Split: "below", Ratio: 30, Float: [4]float64{0.2, 0.2, 0.6, 0.6}},
 		File:     path,
 	}
@@ -175,6 +178,7 @@ func TestBadConfig(t *testing.T) {
 		{"layout = \"split\"\n", "layout"},
 		{"sidebar_preview = -1\n", "sidebar_preview"},
 		{"sidebar_preview = 6\n", "sidebar_preview"},
+		{"sidebar_position = \"top\"\n", "sidebar_position"},
 		{"notes_dir = \"\"\n", "notes_dir"},
 		{"[rex]\nsplit = \"up\"\n", "rex.split"},
 		{"[rex]\nratio = 0\n", "rex.ratio"},

@@ -25,6 +25,7 @@ type Config struct {
 	Opener   string // one of Openers
 	Layout   string // "sidebar" (notes list beside the note) or "full"
 	Preview  int    // lines of each note shown under its title in the sidebar, 0–5
+	Position string // where the sidebar goes: "left" or "right"
 	Rex      Rex
 	Theme    Theme
 	File     string // the config file that was read, "" if none
@@ -60,6 +61,7 @@ type file struct {
 	Opener   *string `toml:"opener"`
 	Layout   *string `toml:"layout"`
 	Preview  *int    `toml:"sidebar_preview"`
+	Position *string `toml:"sidebar_position"`
 	Rex      struct {
 		Split *string    `toml:"split"`
 		Ratio *int       `toml:"ratio"`
@@ -79,6 +81,7 @@ func Load() (Config, error) {
 		Opener:   "auto",
 		Layout:   "sidebar",
 		Preview:  2,
+		Position: "left",
 		Rex:      Rex{Split: "right", Ratio: 50, Float: [4]float64{0.15, 0.1, 0.7, 0.8}},
 	}
 
@@ -156,6 +159,12 @@ func (cfg *Config) apply(data []byte, home string) error {
 			return fmt.Errorf("layout: %q is not sidebar or full", *l)
 		}
 		cfg.Layout = *l
+	}
+	if p := f.Position; p != nil {
+		if *p != "left" && *p != "right" {
+			return fmt.Errorf("sidebar_position: %q is not left or right", *p)
+		}
+		cfg.Position = *p
 	}
 	if p := f.Preview; p != nil {
 		if *p < 0 || *p > 5 {

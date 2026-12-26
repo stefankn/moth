@@ -17,7 +17,6 @@ const (
 	sidebarMinWidth  = 20 // columns for the notes list, not counting the border
 	sidebarMaxWidth  = 36
 	sidebarMinWindow = 70 // narrower windows hide the sidebar
-	hintsSidebar     = "j/k note  enter open  n new  dd del  e edit  ctrl+l note "
 )
 
 // WithSidebar sets whether the notes list is shown beside the note.
@@ -25,6 +24,30 @@ func (m Model) WithSidebar(on bool) Model {
 	m.sidebar = on
 	m.rewrap()
 	return m
+}
+
+// WithSidebarRight puts the notes list on the right of the note instead of
+// the left.
+func (m Model) WithSidebarRight(right bool) Model {
+	m.sidebarRight = right
+	m.rewrap()
+	return m
+}
+
+// focusKeys are the keys that move focus to the notes list and back to the
+// note: ctrl+h points left and ctrl+l right, so they follow the list's side.
+// back is the plain key that also returns to the note from the list.
+func (m Model) focusKeys() (toList, toNote, back string) {
+	if m.sidebarRight {
+		return "ctrl+l", "ctrl+h", "h"
+	}
+	return "ctrl+h", "ctrl+l", "l"
+}
+
+// sidebarHints are the status line hints while the list has focus.
+func (m Model) sidebarHints() string {
+	_, toNote, _ := m.focusKeys()
+	return "j/k note  enter open  n new  dd del  e edit  " + toNote + " note "
 }
 
 // WithPreview sets how many lines of each note the sidebar shows under its
@@ -101,9 +124,14 @@ func (m Model) sidebarKey(key string) (tea.Model, tea.Cmd) {
 		m.selectNote(0)
 	case "G", "end":
 		m.selectNote(len(m.notes) - 1)
-	case "enter", "l", "esc":
+	case "enter", "esc":
 		m.focusSidebar = false
 		m.rewrap()
+	default:
+		if _, _, back := m.focusKeys(); key == back {
+			m.focusSidebar = false
+			m.rewrap()
+		}
 	}
 	return m, nil
 }
@@ -283,14 +311,20 @@ func progress(body string) (done, total int) {
 	return done, total
 }
 
-// joinSidebar puts the notes list and its border in front of each note row.
+// joinSidebar puts the notes list and its border beside each note row: in
+// front of it, or after it (padded to the note width) when the list is on
+// the right.
 func (m Model) joinSidebar(rows []string) []string {
 	if !m.sidebarShown() {
 		return rows
 	}
 	side := m.renderSidebar(len(rows))
 	for i := range rows {
-		rows[i] = side[i] + m.st.border + rows[i]
+		if m.sidebarRight {
+			rows[i] = padTo(rows[i], m.noteWidth()) + m.st.border + side[i]
+		} else {
+			rows[i] = side[i] + m.st.border + rows[i]
+		}
 	}
 	return rows
 }

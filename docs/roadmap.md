@@ -99,6 +99,7 @@ editor = "hx"             # default $VISUAL, $EDITOR, vi
 opener = "auto"           # auto, exec, rex-split, rex-float
 layout = "sidebar"        # sidebar or full
 sidebar_preview = 2       # lines of each note shown under its title in the sidebar, 0–5
+sidebar_position = "left" # left or right
 
 [rex]
 split = "right"           # right, left, above, below
@@ -134,7 +135,7 @@ muted = "…"               # previews, ages, separators, borders, markers, fini
 | `<space><space>` / `<space>f` | fuzzy note picker (see below) | done |
 | `<space>t` | turn the current line into a todo | done |
 | `<space>s` | toggle the notes sidebar | done |
-| `ctrl+h` / `ctrl+l` | focus the notes sidebar / the note | done |
+| `ctrl+h` / `ctrl+l` | focus the notes sidebar / the note (swapped with the sidebar on the right) | done |
 | `<space>t` in a visual selection | turn several lines into todos | maybe |
 
 ### Command line
@@ -151,7 +152,7 @@ muted = "…"               # previews, ages, separators, borders, markers, fini
 
 A status line across the bottom shows the note title and position (e.g. `3/12`) and key hints. Above it, either:
 
-- **Sidebar** (`layout = "sidebar"`, the default): the notes list on the left, a `│` border, the note on the right. The list takes a quarter of the window, kept between 20 and 36 columns, and hides itself in windows narrower than 70 columns.
+- **Sidebar** (`layout = "sidebar"`, the default): the notes list on the left, a `│` border, the note on the right; `sidebar_position = "right"` swaps the sides, and the focus keys swap with them so they keep pointing at the list. The list takes a quarter of the window, kept between 20 and 36 columns, and hides itself in windows narrower than 70 columns.
 - **Full** (`layout = "full"`): one note full screen, as in Antinote.
 
 `<space>s` toggles the sidebar while moth runs (not saved).
@@ -167,8 +168,8 @@ Focus is on the note or on the list:
 
 | Key | Action |
 |---|---|
-| `ctrl+h` | focus the notes list |
-| `ctrl+l`, and in the list `enter` / `l` / `esc` | focus the note |
+| `ctrl+h` (`ctrl+l` with the list on the right) | focus the notes list |
+| `ctrl+l` (`ctrl+h`), and in the list `enter` / `esc` / `l` (`h`) | focus the note |
 | `j` / `k`, `g` / `G` (list) | select a note; the note side shows it straight away |
 | `n`, `e`, `dd` (list) | new note, edit the selected note, delete it (y/n) |
 

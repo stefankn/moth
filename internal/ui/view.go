@@ -201,7 +201,7 @@ func (m Model) statusLine() string {
 		hints = hintsEdit
 	default:
 		if m.sidebarFocused() {
-			hints = hintsSidebar
+			hints = m.sidebarHints()
 			break
 		}
 		if _, ok := m.currentItem(); ok {

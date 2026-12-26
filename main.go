@@ -46,6 +46,7 @@ func run() error {
 	})
 	m := ui.New(s, choice.Opener, notes).
 		WithSidebar(cfg.Layout == "sidebar").
+		WithSidebarRight(cfg.Position == "right").
 		WithPreview(cfg.Preview).
 		WithTheme(cfg.Theme)
 	if choice.Note != "" {
