@@ -21,13 +21,6 @@ const (
 	hintsEdit = "enter save  esc cancel "
 )
 
-var (
-	statusStyle = lipgloss.NewStyle().Reverse(true)
-	hintStyle   = statusStyle.Faint(true)
-	errorStyle  = lipgloss.NewStyle().Foreground(lipgloss.Red).Bold(true)
-	cursorStyle = lipgloss.NewStyle().Background(lipgloss.Color("237"))
-)
-
 // screenLine is one row of the note as shown on screen.
 type screenLine struct {
 	src    int    // index into Model.src, or -1 for the input row of a new item
@@ -166,11 +159,11 @@ func (m Model) renderLine(sl screenLine) string {
 	}
 
 	// The cursor line: plain text on the highlight.
-	base := cursorStyle
+	base := m.st.cursor
 	prefixStyle, textStyle := base, base
 	if sl.done {
-		prefixStyle = base.Faint(true)
-		textStyle = base.Faint(true).Strikethrough(true)
+		prefixStyle = m.st.mute(base)
+		textStyle = m.st.mute(base).Strikethrough(true)
 	}
 
 	out := prefixStyle.Render(sl.prefix) + textStyle.Render(sl.text)
@@ -183,13 +176,13 @@ func (m Model) renderLine(sl screenLine) string {
 func (m Model) statusLine() string {
 	switch {
 	case m.mode == modeCommand:
-		return ansi.Truncate(":"+m.cmdline+"█", m.width, "")
+		return m.fillStyled(":"+m.cmdline+"█", m.st.bar)
 	case m.mode == modeConfirmDelete:
 		return m.fill(fmt.Sprintf(" Delete %q? (y/n)", m.notes[m.idx].Title), "")
 	case m.isError:
-		return errorStyle.Render(ansi.Truncate(" "+m.message, m.width, "…"))
+		return m.fillStyled(" "+m.message, m.st.errBar)
 	case m.message != "":
-		return ansi.Truncate(" "+m.message, m.width, "…")
+		return m.fillStyled(" "+m.message, m.st.bar)
 	}
 
 	left := " moth"
@@ -223,8 +216,14 @@ func (m Model) statusLine() string {
 func (m Model) fill(left, hints string) string {
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(hints)
 	if gap < 1 {
-		line := ansi.Truncate(left, m.width, "…")
-		return statusStyle.Render(line + strings.Repeat(" ", max(0, m.width-lipgloss.Width(line))))
+		return m.fillStyled(left, m.st.bar)
 	}
-	return statusStyle.Render(left+strings.Repeat(" ", gap)) + hintStyle.Render(hints)
+	return m.st.bar.Render(left+strings.Repeat(" ", gap)) + m.st.hints.Render(hints)
+}
+
+// fillStyled renders text in style across the full width, cut off with …
+// when it doesn't fit.
+func (m Model) fillStyled(text string, style lipgloss.Style) string {
+	line := ansi.Truncate(text, m.width, "…")
+	return style.Render(line + strings.Repeat(" ", max(0, m.width-lipgloss.Width(line))))
 }

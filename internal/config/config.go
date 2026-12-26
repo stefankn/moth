@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -25,7 +26,24 @@ type Config struct {
 	Layout   string // "sidebar" (notes list beside the note) or "full"
 	Preview  int    // lines of each note shown under its title in the sidebar, 0–5
 	Rex      Rex
+	Theme    Theme
 	File     string // the config file that was read, "" if none
+}
+
+// Theme holds the UI's colour slots. Each is "" (use the default), a hex
+// colour "#rrggbb" or an ANSI colour number "0"–"255"; colour names and
+// "#rgb" in the config file are turned into one of those.
+type Theme struct {
+	BarFG    string `toml:"bar_fg"`    // bottom bar text
+	BarBG    string `toml:"bar_bg"`    // bottom bar background
+	Hints    string `toml:"hints"`     // key hints on the bar
+	Accent   string `toml:"accent"`    // headings, the current note in the sidebar
+	Link     string `toml:"link"`      // links
+	Match    string `toml:"match"`     // matched letters in the picker
+	Error    string `toml:"error"`     // errors on the bar
+	CursorBG string `toml:"cursor_bg"` // cursor line, selected picker row, focused sidebar entry
+	CodeBG   string `toml:"code_bg"`   // inline code and code blocks
+	Muted    string `toml:"muted"`     // previews, ages, separators, borders, markers, finished todos
 }
 
 // Rex holds the settings for editing in Rex panes.
@@ -47,6 +65,7 @@ type file struct {
 		Ratio *int       `toml:"ratio"`
 		Float *[]float64 `toml:"float"`
 	} `toml:"rex"`
+	Theme Theme `toml:"theme"`
 }
 
 // Load reads the config file, if there is one, and applies the environment.
@@ -144,6 +163,10 @@ func (cfg *Config) apply(data []byte, home string) error {
 		}
 		cfg.Preview = *p
 	}
+	if err := f.Theme.normalize(); err != nil {
+		return err
+	}
+	cfg.Theme = f.Theme
 	if s := f.Rex.Split; s != nil {
 		switch *s {
 		case "right", "left", "above", "below":
@@ -210,4 +233,55 @@ func expandHome(path, home string) string {
 		return filepath.Join(home, rest)
 	}
 	return path
+}
+
+// colourNames are the ANSI colour names a theme accepts, by number.
+var colourNames = map[string]int{
+	"black": 0, "red": 1, "green": 2, "yellow": 3, "blue": 4, "magenta": 5, "cyan": 6, "white": 7,
+	"bright-black": 8, "bright-red": 9, "bright-green": 10, "bright-yellow": 11,
+	"bright-blue": 12, "bright-magenta": 13, "bright-cyan": 14, "bright-white": 15,
+}
+
+// normalize checks every slot and rewrites names and "#rgb" so the UI only
+// sees "#rrggbb" or an ANSI number.
+func (t *Theme) normalize() error {
+	slots := []struct {
+		key string
+		val *string
+	}{
+		{"bar_fg", &t.BarFG}, {"bar_bg", &t.BarBG}, {"hints", &t.Hints}, {"accent", &t.Accent},
+		{"link", &t.Link}, {"match", &t.Match}, {"error", &t.Error},
+		{"cursor_bg", &t.CursorBG}, {"code_bg", &t.CodeBG}, {"muted", &t.Muted},
+	}
+	for _, s := range slots {
+		c, err := parseColour(*s.val)
+		if err != nil {
+			return fmt.Errorf("theme.%s: %w", s.key, err)
+		}
+		*s.val = c
+	}
+	return nil
+}
+
+func parseColour(v string) (string, error) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" {
+		return "", nil
+	}
+	if n, ok := colourNames[v]; ok {
+		return strconv.Itoa(n), nil
+	}
+	if hex, ok := strings.CutPrefix(v, "#"); ok {
+		if len(hex) == 3 {
+			hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+		}
+		if _, err := strconv.ParseUint(hex, 16, 32); err == nil && len(hex) == 6 {
+			return "#" + hex, nil
+		}
+		return "", fmt.Errorf("%q is not a hex colour like #1e1e2e", v)
+	}
+	if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 255 {
+		return strconv.Itoa(n), nil
+	}
+	return "", fmt.Errorf("%q is not a hex colour, an ANSI number (0–255) or a colour name like blue or bright-black", v)
 }

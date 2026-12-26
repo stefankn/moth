@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/stefankn/moth/internal/config"
 )
 
 const sample = `# Title
@@ -132,7 +134,7 @@ func TestTodoKeysOnStyledNote(t *testing.T) {
 }
 
 func TestRenderSpansHidesMarkers(t *testing.T) {
-	got := ansi.Strip(renderSpans("a **b** `c` ~~d~~ [e](f) _g_", plainStyle))
+	got := ansi.Strip(newStyles(config.Theme{}).renderSpans("a **b** `c` ~~d~~ [e](f) _g_", plainStyle))
 	if got != "a b c d e g" {
 		t.Errorf("got %q", got)
 	}

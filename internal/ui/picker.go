@@ -21,12 +21,6 @@ const (
 	hintsPicker    = "enter open  esc close  ctrl+j/k move "
 )
 
-var (
-	pickerBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
-	matchStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Magenta)
-	dimStyle     = lipgloss.NewStyle().Faint(true)
-)
-
 // pickResult is a note that matches the picker query.
 type pickResult struct {
 	note    int   // index into Model.notes
@@ -170,16 +164,16 @@ func (m Model) renderPicker() string {
 
 	lines := []string{
 		padTo(ansi.Truncate("> "+p.input.View(), w, ""), w),
-		dimStyle.Render(strings.Repeat("─", w)),
+		m.st.mark.Render(strings.Repeat("─", w)),
 	}
 	rows := m.pickerRows()
 	if len(p.results) == 0 && rows > 0 {
-		lines = append(lines, padTo(dimStyle.Render("No matching notes"), w))
+		lines = append(lines, padTo(m.st.mark.Render("No matching notes"), w))
 	}
 	for i := p.top; i < len(p.results) && i < p.top+rows; i++ {
 		lines = append(lines, m.renderResult(p.results[i], i == p.sel, w))
 	}
-	return pickerBorder.Render(strings.Join(lines, "\n"))
+	return m.st.pickerBox.Render(strings.Join(lines, "\n"))
 }
 
 // renderResult draws one result row of exactly width w: the title with its
@@ -187,7 +181,7 @@ func (m Model) renderPicker() string {
 func (m Model) renderResult(r pickResult, selected bool, w int) string {
 	base := lipgloss.NewStyle()
 	if selected {
-		base = cursorStyle
+		base = m.st.cursor
 	}
 	n := m.notes[r.note]
 	age := formatAge(m.now(), n.Modified)
@@ -214,7 +208,7 @@ func (m Model) renderResult(r pickResult, selected bool, w int) string {
 		_, size := utf8.DecodeRuneInString(title[i:])
 		ch := title[i : i+size]
 		if matched[i] {
-			b.WriteString(base.Inherit(matchStyle).Render(ch))
+			b.WriteString(base.Inherit(m.st.match).Render(ch))
 		} else {
 			b.WriteString(base.Render(ch))
 		}
@@ -227,7 +221,7 @@ func (m Model) renderResult(r pickResult, selected bool, w int) string {
 	gap := w - lipgloss.Width(shown) - lipgloss.Width(age)
 	b.WriteString(base.Render(strings.Repeat(" ", max(0, gap))))
 	if age != "" {
-		b.WriteString(base.Faint(true).Render(age))
+		b.WriteString(m.st.mute(base).Render(age))
 	}
 	return b.String()
 }

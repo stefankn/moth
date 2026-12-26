@@ -108,6 +108,10 @@ sidebar_preview = 2       # lines of each note shown in the sidebar, 0–5
 split = "right"           # right, left, above, below
 ratio = 50                # split pane size in percent
 float = [0.15, 0.1, 0.7, 0.8]   # floating pane x, y, width, height as fractions of the window
+
+[theme]                   # all optional; see below
+bar_bg = "#2a2422"
+accent = "blue"
 ```
 
 Environment variables override the file: `MOTH_DIR` (notes folder), `MOTH_EDITOR` (editor) and `MOTH_OPENER` (how the editor opens).
@@ -119,6 +123,34 @@ Environment variables override the file: `MOTH_DIR` (notes folder), `MOTH_EDITOR
 - `auto` (default): `rex-float` when moth runs in Rex, `exec` everywhere else.
 
 Editors get the cursor line as `+line file`, or `file:line` for Helix.
+
+### Theme
+
+Out of the box moth uses your terminal's ANSI colours, so it already matches your terminal theme. To set colours yourself, add a `[theme]` section. Each slot takes a hex colour (`"#1e1e2e"` or `"#123"`), an ANSI colour number (`"0"`–`"255"`) or a name (`black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, or `bright-` plus one of those). Slots you leave out keep their default.
+
+| Slot | Used for | Default |
+|---|---|---|
+| `bar_fg`, `bar_bg` | the bottom bar | terminal text colour on bright black |
+| `hints` | key hints on the bar | white |
+| `accent` | headings, the current note in the sidebar | blue |
+| `link` | links | cyan |
+| `match` | matched letters in the picker | magenta |
+| `error` | errors on the bar | red |
+| `cursor_bg` | the cursor line, the selected row in the picker and sidebar | grey `237` |
+| `code_bg` | inline code and code blocks | grey `236` |
+| `muted` | previews, ages, separators, borders, list markers, finished todos | faint text |
+
+To match a terminal theme, copy its colours from the theme's terminal config, for example:
+
+```toml
+[theme]
+bar_bg    = "#2a2422"
+bar_fg    = "#e6d7c3"
+hints     = "#8a7a6a"
+accent    = "#e0844a"
+cursor_bg = "#3a302b"
+muted     = "#7a6a5e"
+```
 
 ## Development
 

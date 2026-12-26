@@ -8,46 +8,38 @@ import (
 	"github.com/stefankn/moth/internal/markdown"
 )
 
-var (
-	codeBg      = lipgloss.Color("236")
-	h1Style     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.BrightBlue)
-	headStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Blue)
-	markStyle   = lipgloss.NewStyle().Faint(true) // "#" marks, bullets, quote bars, rules, fences
-	quoteStyle  = lipgloss.NewStyle().Faint(true).Italic(true)
-	codeStyle   = lipgloss.NewStyle().Background(codeBg)
-	linkStyle   = lipgloss.NewStyle().Underline(true).Foreground(lipgloss.Cyan)
-	doneStyle   = lipgloss.NewStyle().Faint(true).Strikethrough(true)
-	plainStyle  = lipgloss.NewStyle()
-	bulletGlyph = "•"
-)
+const bulletGlyph = "•"
+
+var plainStyle = lipgloss.NewStyle()
 
 // styledLines turns source line i, parsed as ln, into styled screen lines.
 // Todo items are handled by the caller.
 func (m *Model) styledLines(i int, ln markdown.Line) []screenLine {
 	indent := expandTabs(ln.Indent)
+	st := m.st
 	switch ln.Kind {
 	case markdown.Blank:
 		return []screenLine{{src: i}}
 	case markdown.Heading:
-		style := headStyle
+		style := st.head
 		if ln.Level == 1 {
-			style = h1Style
+			style = st.h1
 		}
-		return m.wrapStyled(i, markStyle.Render(ln.Marker+" "), renderSpans(ln.Text, style), false)
+		return m.wrapStyled(i, st.mark.Render(ln.Marker+" "), st.renderSpans(ln.Text, style), false)
 	case markdown.Bullet:
-		return m.wrapStyled(i, indent+markStyle.Render(bulletGlyph)+" ", renderSpans(ln.Text, plainStyle), false)
+		return m.wrapStyled(i, indent+st.mark.Render(bulletGlyph)+" ", st.renderSpans(ln.Text, plainStyle), false)
 	case markdown.Numbered:
-		return m.wrapStyled(i, indent+markStyle.Render(ln.Marker)+" ", renderSpans(ln.Text, plainStyle), false)
+		return m.wrapStyled(i, indent+st.mark.Render(ln.Marker)+" ", st.renderSpans(ln.Text, plainStyle), false)
 	case markdown.Quote:
-		return m.wrapStyled(i, indent+markStyle.Render("│")+" ", renderSpans(ln.Text, quoteStyle), false)
+		return m.wrapStyled(i, indent+st.mark.Render("│")+" ", st.renderSpans(ln.Text, st.quote), false)
 	case markdown.Rule:
-		return []screenLine{{src: i, text: markStyle.Render(strings.Repeat("─", m.noteWidth()))}}
+		return []screenLine{{src: i, text: st.mark.Render(strings.Repeat("─", m.noteWidth()))}}
 	case markdown.Fence:
-		return m.wrapPlain(i, expandTabs(ln.Text), markStyle)
+		return m.wrapPlain(i, expandTabs(ln.Text), st.mark)
 	case markdown.CodeBlock:
-		return m.wrapPlain(i, expandTabs(ln.Text), codeStyle)
+		return m.wrapPlain(i, expandTabs(ln.Text), st.code)
 	default:
-		return m.wrapStyled(i, "", renderSpans(ln.Text, plainStyle), false)
+		return m.wrapStyled(i, "", st.renderSpans(ln.Text, plainStyle), false)
 	}
 }
 
@@ -56,10 +48,10 @@ func (m *Model) styledLines(i int, ln markdown.Line) []screenLine {
 func (m *Model) todoLines(i int, ln markdown.Line, prefix string) []screenLine {
 	base := plainStyle
 	if ln.Item.Done() {
-		base = doneStyle
-		prefix = markStyle.Render(prefix)
+		base = m.st.done
+		prefix = m.st.mark.Render(prefix)
 	}
-	lines := m.wrapStyled(i, prefix, renderSpans(ln.Item.Text, base), true)
+	lines := m.wrapStyled(i, prefix, m.st.renderSpans(ln.Item.Text, base), true)
 	for k := range lines {
 		lines[k].done = ln.Item.Done()
 	}
@@ -92,29 +84,29 @@ func (m *Model) wrapPlain(i int, text string, style lipgloss.Style) []screenLine
 }
 
 // renderSpans styles text's inline markup on top of base, hiding the markers.
-func renderSpans(text string, base lipgloss.Style) string {
+func (st styles) renderSpans(text string, base lipgloss.Style) string {
 	var b strings.Builder
 	for _, sp := range markdown.Spans(text) {
 		if sp.Marker {
 			continue
 		}
-		st := base
+		s := base
 		if sp.Style&markdown.Bold != 0 {
-			st = st.Bold(true)
+			s = s.Bold(true)
 		}
 		if sp.Style&markdown.Italic != 0 {
-			st = st.Italic(true)
+			s = s.Italic(true)
 		}
 		if sp.Style&markdown.Strike != 0 {
-			st = st.Strikethrough(true)
+			s = s.Strikethrough(true)
 		}
 		if sp.Style&markdown.Code != 0 {
-			st = st.Background(codeBg)
+			s = s.Background(st.codeBg)
 		}
 		if sp.Style&markdown.Link != 0 {
-			st = st.Inherit(linkStyle).Hyperlink(sp.URL)
+			s = s.Inherit(st.link).Hyperlink(sp.URL)
 		}
-		b.WriteString(st.Render(sp.Text))
+		b.WriteString(s.Render(sp.Text))
 	}
 	return b.String()
 }

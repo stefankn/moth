@@ -104,7 +104,21 @@ sidebar_preview = 2       # lines of each note shown under its title in the side
 split = "right"           # right, left, above, below
 ratio = 50                # split pane size in percent, 1–99
 float = [0.15, 0.1, 0.7, 0.8]   # floating pane x, y, width, height as fractions of the window
+
+[theme]                   # every slot optional: "#rrggbb", "#rgb", "0"–"255" or a name like "bright-black"
+bar_fg = "…"              # bottom bar text (default: terminal text colour)
+bar_bg = "…"              # bottom bar background (bright black)
+hints = "…"               # key hints on the bar (white)
+accent = "…"              # headings, current note in the sidebar (blue; level 1 headings bright blue)
+link = "…"                # links (cyan)
+match = "…"               # picker matches (magenta)
+error = "…"               # errors on the bar (red)
+cursor_bg = "…"           # cursor line, selected picker row, focused sidebar entry (grey 237)
+code_bg = "…"             # inline code and code blocks (grey 236)
+muted = "…"               # previews, ages, separators, borders, markers, finished todos (faint text)
 ```
+
+**Theming:** the defaults are ANSI colours, so moth follows the terminal's own palette without any config; only the subtle greys (cursor line, code, separators) are fixed 256-colour shades. A theme sets colours only; bold, italic, underline and strikethrough stay as they are. Hex colours are reduced to what the terminal can show.
 
 ### Global keybindings
 

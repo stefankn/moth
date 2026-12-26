@@ -414,7 +414,7 @@ func TestUnknownCommand(t *testing.T) {
 func TestCommandLineEditing(t *testing.T) {
 	m, _, _ := newModel(t, 60, 5, "A")
 	m, _ = press(t, m, ":dex", "backspace", "l")
-	if m.cmdline != "del" || !strings.HasPrefix(m.statusLine(), ":del") {
+	if m.cmdline != "del" || !strings.HasPrefix(ansi.Strip(m.statusLine()), ":del") {
 		t.Errorf("cmdline = %q, status = %q", m.cmdline, m.statusLine())
 	}
 

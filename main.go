@@ -46,7 +46,8 @@ func run() error {
 	})
 	m := ui.New(s, choice.Opener, notes).
 		WithSidebar(cfg.Layout == "sidebar").
-		WithPreview(cfg.Preview)
+		WithPreview(cfg.Preview).
+		WithTheme(cfg.Theme)
 	if choice.Note != "" {
 		m = m.WithError(choice.Note)
 	}

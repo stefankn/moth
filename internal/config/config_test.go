@@ -200,3 +200,52 @@ func TestBadOpenerEnv(t *testing.T) {
 		t.Errorf("error %v, want one mentioning MOTH_OPENER", err)
 	}
 }
+
+func TestTheme(t *testing.T) {
+	home := setup(t)
+	writeConfig(t, home, `
+[theme]
+bar_fg = "#E0DEF4"
+bar_bg = "#123"
+hints = "bright-black"
+accent = "4"
+muted = " 244 "
+`)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Theme{BarFG: "#e0def4", BarBG: "#112233", Hints: "8", Accent: "4", Muted: "244"}
+	if cfg.Theme != want {
+		t.Errorf("Theme = %+v, want %+v", cfg.Theme, want)
+	}
+}
+
+func TestThemeDefaultsEmpty(t *testing.T) {
+	home := setup(t)
+	writeConfig(t, home, "[theme]\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Theme != (Theme{}) {
+		t.Errorf("Theme = %+v, want all defaults", cfg.Theme)
+	}
+}
+
+func TestBadTheme(t *testing.T) {
+	tests := []struct{ body, want string }{
+		{"[theme]\nbar_bg = \"#12345\"\n", "theme.bar_bg"},
+		{"[theme]\naccent = \"#ggghhh\"\n", "theme.accent"},
+		{"[theme]\nlink = \"256\"\n", "theme.link"},
+		{"[theme]\nerror = \"orange\"\n", "theme.error"},
+		{"[theme]\nbackground = \"#000000\"\n", "unknown setting theme.background"},
+	}
+	for _, tt := range tests {
+		home := setup(t)
+		writeConfig(t, home, tt.body)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want one mentioning %q", tt.body, err, tt.want)
+		}
+	}
+}

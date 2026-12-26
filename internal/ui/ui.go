@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/stefankn/moth/internal/config"
 	"github.com/stefankn/moth/internal/opener"
 	"github.com/stefankn/moth/internal/store"
 	"github.com/stefankn/moth/internal/todo"
@@ -54,6 +55,7 @@ type Model struct {
 	cmdline string // text typed after ':'
 
 	picker picker
+	st     styles // colours from the theme
 
 	sidebar      bool // show the notes list beside the note (when wide enough)
 	focusSidebar bool // keys go to the notes list
@@ -88,7 +90,7 @@ type editSession struct {
 
 // New returns a Model showing notes from s, edited with o.
 func New(s *store.Store, o opener.Opener, notes []store.Note) Model {
-	return Model{store: s, opener: o, notes: notes, now: time.Now, editing: map[string]editSession{}}
+	return Model{store: s, opener: o, notes: notes, now: time.Now, st: newStyles(config.Theme{}), editing: map[string]editSession{}}
 }
 
 func (m Model) Init() tea.Cmd { return m.waitForChange() }
